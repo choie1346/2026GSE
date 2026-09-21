@@ -361,3 +361,12 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Downloaded dependency sources and intermediate builds
+/.dependency-build/
+# Ship architecture-specific import libraries and runtime DLLs.
+!/SimpleGame/Dependencies/Win32/
+!/SimpleGame/Dependencies/x64/
+!/SimpleGame/Dependencies/Win32/*.lib
+!/SimpleGame/Dependencies/Win32/*.dll
+!/SimpleGame/Dependencies/x64/*.lib
+!/SimpleGame/Dependencies/x64/*.dll
