@@ -77,6 +77,7 @@ bool road(V p) {
     return false;
 }
 bool blocked(V p) {
+    Performance::Profiler::Get().Count("collision.village_queries");
     if(p.x<.5f||p.y<.5f||p.x>35.5f||p.y>35.5f||lake(p)||dist(p,Well)<.6f) return true;
     for(const auto& b:buildings) if(std::abs(p.x-b.p.x)<.85f&&std::abs(p.y-b.p.y)<.85f) return true;
     for(const auto& t:trees) if(dist(p,t.p)<.28f) return true;
@@ -84,6 +85,7 @@ bool blocked(V p) {
     return false;
 }
 void reset() {
+    PERF_SCOPE("village.reset");if(renderer)renderer->ClearStaticGeometry();
     stage=collected=0; player={18,19}; walk=0; moving=false;
     std::fill(keys,keys+256,false);
     buildings={{{14,15},{.52f,.22f,.19f,1}},{{20,14},{.29f,.38f,.43f,1}},
@@ -132,6 +134,7 @@ int nearPerson() {
 }
 int nearHerb() { for(int i=0;i<(int)herbs.size();++i) if(!herbs[i].picked&&dist(player,herbs[i].p)<1.1f) return i; return -1; }
 void interact() {
+    PERF_SCOPE("village.interact");
     int h=nearHerb(), n=nearPerson();
     if(stage==1&&h>=0) {herbs[h].picked=true; ++collected; if(collected==3) stage=2; say(collected==3?L"세 포기를 모두 모았습니다. 광장의 종으로 돌아가세요.":L"달빛풀을 조심스럽게 꺾었습니다. 손에 풀 향기가 남습니다.");}
     else if(stage==2&&dist(player,Bell)<1.2f) {stage=3;say(L"종이 한 번 울렸다. 잠시 뒤, 누군가의 이름이 떠오르지 않았다.");}
@@ -156,9 +159,9 @@ void box(V p,float w,float d,float h,C c) {
     diamond({s.x,s.y+h},w,d,shade(c,1.1f));
     renderer->SetMaterial(0);
 }
-void ground() {
+void buildGround() {
     for(int x=0;x<MapSize;++x) for(int y=0;y<MapSize;++y) {
-        V p={x+.5f,y+.5f}; if(!visible(p,90)) continue;
+        V p={x+.5f,y+.5f};
         C c=ruin(p)?C{.43f,.46f,.41f,1}:C{.26f,.43f,.29f,1};
         if(x<12||y<7) c={.18f,.33f,.24f,1};
         renderer->SetMaterial(ruin(p)?1:2);
@@ -177,7 +180,6 @@ void ground() {
             float len=std::max(.001f,dist(before,after)),nextLen=std::max(.001f,dist(nextBefore,nextAfter));
             V n={-(after.y-before.y)/len*halfWidth,(after.x-before.x)/len*halfWidth};
             V m={-(nextAfter.y-nextBefore.y)/nextLen*halfWidth,(nextAfter.x-nextBefore.x)/nextLen*halfWidth};
-            if(!visible(a,100)) continue;
             V q0=screen({a.x+n.x,a.y+n.y}),q1=screen({a.x-n.x,a.y-n.y});
             V q2=screen({b.x-m.x,b.y-m.y}),q3=screen({b.x+m.x,b.y+m.y});
             renderer->DrawSolidQuad(q0.x,q0.y,q1.x,q1.y,q2.x,q2.y,q3.x,q3.y,soil.r,soil.g,soil.b,soil.a);
@@ -205,7 +207,15 @@ void ground() {
     renderer->SetMaterial(0);
 
 }
-void house(const Building& b) {
+struct CameraOriginScope {
+    V previous;
+    CameraOriginScope():previous(camera){camera={};}
+    ~CameraOriginScope(){camera=previous;}
+};
+void ground(){
+    renderer->DrawStaticGeometry("village_ground",-camera.x,-camera.y,[]{CameraOriginScope origin;buildGround();});
+}
+void buildHouse(const Building& b) {
     V s=screen(b.p);
     box(b.p,94,47,64,{.69f,.70f,.64f,1});
     // Gables and two distinct roof slopes share the wall footprint.
@@ -245,6 +255,11 @@ void house(const Building& b) {
     }
     rect(s.x-10,s.y+111,12,30,{.49f,.51f,.47f,1});
     rect(s.x-10,s.y+128,17,4,{.60f,.62f,.56f,1});
+}
+void house(const Building& b){
+    V s=screen(b.p);
+    std::string key="house_"+std::to_string(b.roof.r)+"_"+std::to_string(b.roof.g)+"_"+std::to_string(b.roof.b);
+    renderer->DrawStaticGeometry(key,s.x,s.y,[&]{CameraOriginScope origin;Building local(b);local.p={};buildHouse(local);});
     for(int i=0;i<5;++i) {
         float t=std::fmod(timeNow*.15f+i*.2f,1.f);
         ellipse(s.x-10+t*26,s.y+133+t*45,4+t*12,5+t*9,{.83f,.86f,.84f,(1-t)*.07f});
@@ -368,6 +383,7 @@ void hud() {
     text(-panelWidth/2+20,-height*.5f+16,prompt,{.96f,.82f,.50f,1});
 }
 void updateVillage(float dt) {
+    PERF_SCOPE("village.player_update");
     float sx=float(keys['d'])-float(keys['a']),sy=float(keys['w'])-float(keys['s']);
     V v={sx-sy,-sx-sy};float len=std::hypot(v.x,v.y);V old=player;
     if(villagePlayer.IsEnabled()&&len>0) {v.x/=len;v.y/=len;V p={player.x+v.x*3.8f*dt,player.y};if(!blocked(p))player=p;p={player.x,player.y+v.y*3.8f*dt};if(!blocked(p))player=p;facing={sx,sy};}
@@ -400,21 +416,33 @@ void configureVillage() {
     well.onShadow=[](Actor& a,const ActorDrawContext&){shadow(a.WorldPosition(),21,20);};
     well.onDraw=[](Actor& a,const ActorDrawContext&){auto p=a.WorldPosition();auto s=screen(p);box(p,40,24,20,{.51f,.55f,.54f,1});ellipse(s.x,s.y+21,14,6,{.16f,.31f,.35f,1});};
 }
+int benchmarkFrames=0;
 void render() {
-    if(firstLevelActive){FirstLevel::Draw(*renderer,width,height);glutSwapBuffers();return;}
-    glClearColor(.13f,.22f,.20f,1);renderer->SetWorld(camera.x,camera.y,timeNow);renderer->BeginFrame();
-    ActorDrawContext context{*renderer,camera,width,height,timeNow,renderer};
-    villageHud.SetClip({-width*.5f,-height*.5f,width*.5f,height*.5f});
-    village.PrepareRender(context);
-    village.Draw(ActorLayer::Ground,context);village.Draw(ActorLayer::World,context);
-    renderer->EndFrame(timeNow);village.Draw(ActorLayer::UI,context);glutSwapBuffers();
+    auto& profiler=Performance::Profiler::Get();profiler.BeginFrame(firstLevelActive?"forest":"village");
+    {PERF_SCOPE("render.submit");
+        if(firstLevelActive)FirstLevel::Draw(*renderer,width,height);
+        else {
+            glClearColor(.13f,.22f,.20f,1);renderer->BeginFrame();renderer->SetWorld(camera.x,camera.y,timeNow);
+            ActorDrawContext context{*renderer,camera,width,height,timeNow,renderer};
+            villageHud.SetClip({-width*.5f,-height*.5f,width*.5f,height*.5f});village.PrepareRender(context);
+            village.Draw(ActorLayer::Ground,context);village.Draw(ActorLayer::World,context);
+            renderer->EndFrame(timeNow);village.Draw(ActorLayer::UI,context);
+        }
+        renderer->PrintFrameDrawCalls();
+    }
+    {PERF_SCOPE("present.swap_buffers");glutSwapBuffers();}
+    profiler.EndFrame();
+    if(benchmarkFrames>0&&profiler.Frame()>=static_cast<std::uint64_t>(benchmarkFrames))glutLeaveMainLoop();
 }
 void idle() {
-    float now=glutGet(GLUT_ELAPSED_TIME)*.001f,dt=std::min(.04f,now-lastTime);lastTime=now;timeNow+=dt;messageTime-=dt;
-    if(firstLevelActive){FirstLevel::Update(dt);glutPostRedisplay();return;}
-    village.Update(dt);glutPostRedisplay();
+    {PERF_SCOPE("gameplay.update");
+        float now=glutGet(GLUT_ELAPSED_TIME)*.001f,dt=std::min(.04f,now-lastTime);lastTime=now;timeNow+=dt;messageTime-=dt;
+        if(firstLevelActive)FirstLevel::Update(dt);else village.Update(dt);
+    }
+    if(benchmarkFrames>0)render();else glutPostRedisplay();
 }
 void down(unsigned char key,int,int) {
+    PERF_SCOPE("input.key_down");
     if(key==27){glutLeaveMainLoop();return;}
     if(key>='A'&&key<='Z')key+=32;
     if(key=='t'){
@@ -430,12 +458,19 @@ void down(unsigned char key,int,int) {
 }
 void up(unsigned char key,int,int) {if(key>='A'&&key<='Z')key+=32;keys[key]=false;FirstLevel::KeyUp(key);}
 void mouse(int button,int state,int x,int y) {
+    PERF_SCOPE("input.mouse_button");
     if(firstLevelActive&&button==GLUT_LEFT_BUTTON)FirstLevel::MouseButton(state==GLUT_DOWN,x,y,width,height);
 }
 void resize(int w,int h) {width=std::max(1,w);height=std::max(1,h);if(renderer)renderer->SetWindowSize(width,height);}
 void closeGame() {FirstLevel::Shutdown();delete renderer;renderer=nullptr;}
 int main(int argc,char** argv) {
     SetProcessDPIAware();
+    benchmarkFrames=std::max(0,std::atoi(Performance::Environment("SG_BENCHMARK_FRAMES","0").c_str()));
+    if(benchmarkFrames>0){
+        firstLevelActive=Performance::Environment("SG_BENCHMARK_SCENE","forest")!="village";
+        width=std::max(128,std::atoi(Performance::Environment("SG_BENCHMARK_WIDTH","1600").c_str()));
+        height=std::max(96,std::atoi(Performance::Environment("SG_BENCHMARK_HEIGHT","1000").c_str()));
+    }
     glutInit(&argc,argv);glutInitDisplayMode(GLUT_DOUBLE|GLUT_RGBA);
     glutInitWindowSize(width,height);glutCreateWindow("Moonlit Village");
     SetWindowTextW(WindowFromDC(wglGetCurrentDC()),L"달빛마을 - 잔향의 숲");
@@ -448,7 +483,8 @@ int main(int argc,char** argv) {
     glutDisplayFunc(render);glutIdleFunc(idle);glutKeyboardFunc(down);glutKeyboardUpFunc(up);glutReshapeFunc(resize);glutCloseFunc(closeGame);
     glutMouseFunc(mouse);
     HWND gameWindow=WindowFromDC(wglGetCurrentDC());
-    if(gameWindow) {
+    if(benchmarkFrames>0)glutHideWindow();
+    if(gameWindow&&benchmarkFrames==0) {
         ShowWindow(gameWindow,SW_MAXIMIZE);
         RECT clientRect={};
         if(GetClientRect(gameWindow,&clientRect))

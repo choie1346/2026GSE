@@ -169,10 +169,12 @@
     <None Include="GenerateShaderSources.ps1" />
     <None Include="FirstLevel.md" />
     <None Include="SceneGraph.md" />
+    <None Include="Performance.md" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Actor.h" />
     <ClInclude Include="SceneGraph.h" />
+    <ClInclude Include="Profiler.h" />
     <ClInclude Include="Renderer.h" />
     <ClInclude Include="FirstLevel.h" />
     <ClInclude Include="ModelCache.h" />
@@ -181,6 +183,7 @@
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="RendererBatch.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="FirstLevel.cpp" />
     <ClCompile Include="ModelCache.cpp" />

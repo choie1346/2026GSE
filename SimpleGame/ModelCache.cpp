@@ -1,4 +1,4 @@
-#include "stdafx.h"
+﻿#include "stdafx.h"
 #define NOMINMAX
 #include <windows.h>
 #include "ModelCache.h"
@@ -105,6 +105,7 @@ void ModelCache::Build() {
     rectangle(sword,0,8,19,4,{.83f,.65f,.31f,1});rectangle(sword,0,2,4,12,{.41f,.28f,.17f,1});
 }
 bool ModelCache::Read(const std::wstring& path) {
+    PERF_SCOPE("assets.model_cache_read");
     FILE* file=nullptr;if(_wfopen_s(&file,path.c_str(),L"rb")!=0)return false;
     uint32_t header[3]={};bool ok=fread(header,sizeof(header),1,file)==1&&header[0]==0x4D434831&&header[1]==3&&header[2]==22;
     std::vector<Mesh> loaded(22);
@@ -120,6 +121,7 @@ bool ModelCache::Read(const std::wstring& path) {
     if(ok)models=std::move(loaded);return ok;
 }
 bool ModelCache::Write(const std::wstring& path) const {
+    PERF_SCOPE("assets.model_cache_write");
     std::wstring temp=path+L"."+std::to_wstring(GetCurrentProcessId())+L".tmp";
     FILE* file=nullptr;if(_wfopen_s(&file,temp.c_str(),L"wb")!=0)return false;
     uint32_t header[]={0x4D434831,3,22};bool ok=fwrite(header,sizeof(header),1,file)==1;
@@ -130,12 +132,16 @@ bool ModelCache::Write(const std::wstring& path) const {
     if(!ok)DeleteFileW(temp.c_str());return ok;
 }
 void ModelCache::Load() {
+    PERF_SCOPE("assets.model_cache_load_upload");
     if(!models.empty())return;
     wchar_t folder[32768]={};DWORD length=GetEnvironmentVariableW(L"LOCALAPPDATA",folder,32768);
     std::wstring path;
     if(length>0&&length<32768){path=std::wstring(folder)+L"\\MoonlitVillage";CreateDirectoryW(path.c_str(),nullptr);path+=L"\\models-v3.bin";}
     if(!path.empty()&&Read(path))status=L"모델 캐시 불러옴";
     else {Build();status=!path.empty()&&Write(path)?L"모델 캐시 저장 완료":L"모델 캐시 저장 실패: 이번 실행은 메모리 모델 사용";}
+    size_t bytes=0;for(const auto& m:models)bytes+=m.vertices.size()*sizeof(Vertex);
+    Performance::Profiler::Get().Gauge("memory.model_cache_gpu_bytes",double(bytes));
+    Performance::Profiler::Get().Gauge("assets.model_meshes",double(models.size()));
     for(auto& m:models){glGenBuffers(1,&m.buffer);glBindBuffer(GL_ARRAY_BUFFER,m.buffer);
         glBufferData(GL_ARRAY_BUFFER,m.vertices.size()*sizeof(Vertex),m.vertices.data(),GL_STATIC_DRAW);}
 }

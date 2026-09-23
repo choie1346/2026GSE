@@ -9,11 +9,13 @@
 #include "ShaderSources.generated.h"
 
 void Renderer::PushClipState() {
+    Flush("pass_begin");
     ClipState state{};state.enabled=glIsEnabled(GL_SCISSOR_TEST);
     glGetIntegerv(GL_SCISSOR_BOX,state.box);glGetIntegerv(GL_VIEWPORT,state.viewport);
     m_ClipStates.push_back(state);
 }
 void Renderer::SetClipRect(const ActorRect* rect,int width,int height) {
+    Flush("clip_change");
     if(m_ClipStates.empty())return;
     const auto& state=m_ClipStates.back();
     if(!rect){glScissor(state.box[0],state.box[1],state.box[2],state.box[3]);
@@ -33,6 +35,7 @@ void Renderer::SetClipRect(const ActorRect* rect,int width,int height) {
     glEnable(GL_SCISSOR_TEST);glScissor(left,bottom,std::max(0,right-left),std::max(0,top-bottom));
 }
 void Renderer::PopClipState() {
+    Flush("pass_end");
     if(m_ClipStates.empty())return;const auto state=m_ClipStates.back();m_ClipStates.pop_back();
     glScissor(state.box[0],state.box[1],state.box[2],state.box[3]);
     if(state.enabled)glEnable(GL_SCISSOR_TEST);else glDisable(GL_SCISSOR_TEST);
@@ -45,7 +48,13 @@ Renderer::Renderer(int windowSizeX, int windowSizeY)
 
 Renderer::~Renderer()
 {
-    for (const auto& glyph : m_TextGlyphs) if(glyph.second.texture) glDeleteTextures(1,&glyph.second.texture);
+    Flush("shutdown");ClearStaticGeometry();
+    for(auto& atlas:m_Atlases)glDeleteTextures(1,&atlas.texture);
+    for(auto& frame:m_GpuFrames)if(frame.query[0])glDeleteQueries(6,frame.query);
+    if(m_BatchVao)glDeleteVertexArrays(1,&m_BatchVao);
+    if(m_ModelVao)glDeleteVertexArrays(1,&m_ModelVao);
+    if(m_InstanceBuffer)glDeleteBuffers(1,&m_InstanceBuffer);
+    if(m_ShadowMesh)glDeleteBuffers(1,&m_ShadowMesh);
     m_TextGlyphs.clear();
     if(m_TextShader) glDeleteProgram(m_TextShader);
 
@@ -81,6 +90,11 @@ Renderer::~Renderer()
 
 void Renderer::Initialize(int windowSizeX, int windowSizeY)
 {
+    m_Batching=Performance::Environment("SG_BATCHING","1")!="0";
+    m_StaticCaching=Performance::Environment("SG_STATIC_CACHE","1")!="0";
+    m_LogEveryFrame=Performance::Environment("SG_LOG_EVERY_FRAME","0")=="1";
+    m_Postprocess=Performance::Environment("SG_POSTPROCESS","1")!="0";
+    m_Vsync=Performance::Environment("SG_VSYNC","1")=="0"?0:1;
 	SetWindowSize(windowSizeX, windowSizeY);
 
 	m_SolidRectShader = CompileShaders("./Shaders/SolidRect.vs", "./Shaders/SolidRect.fs");
@@ -112,10 +126,21 @@ void Renderer::Initialize(int windowSizeX, int windowSizeY)
 	if (m_SolidRectShader > 0 && m_LakeShader > 0 && m_TextShader > 0 && m_PostProcessShader > 0 && m_SceneFramebuffer > 0 && m_VBORect > 0 && m_VBOTriangle > 0 && m_VBOFullscreen > 0)
 	{
 		m_Initialized = true;
+        Performance::Profiler::Get().Metadata({{"opengl_vendor",reinterpret_cast<const char*>(glGetString(GL_VENDOR))},
+            {"opengl_renderer",reinterpret_cast<const char*>(glGetString(GL_RENDERER))},{"opengl_version",reinterpret_cast<const char*>(glGetString(GL_VERSION))},
+#ifdef NDEBUG
+            {"build","release"},
+#else
+            {"build","debug"},
+#endif
+            {"batching",m_Batching?"enabled":"disabled"},{"static_cache",m_StaticCaching?"enabled":"disabled"},
+            {"vsync_requested",std::to_string(m_Vsync)},{"postprocess",m_Postprocess?"enabled":"disabled"}});
         using SwapInterval=BOOL(WINAPI*)(int);
         PROC swapProc=wglGetProcAddress("wglSwapIntervalEXT");
         if(reinterpret_cast<INT_PTR>(swapProc)>3)
-            reinterpret_cast<SwapInterval>(swapProc)(1);
+            reinterpret_cast<SwapInterval>(swapProc)(m_Vsync);
+        using GetSwapInterval=int(WINAPI*)();auto getSwap=wglGetProcAddress("wglGetSwapIntervalEXT");
+        if(reinterpret_cast<INT_PTR>(getSwap)>3)Performance::Profiler::Get().Gauge("present.vsync_interval",reinterpret_cast<GetSwapInterval>(getSwap)());
     }
     else {
         MessageBoxW(nullptr,L"렌더링 초기화에 실패했습니다. 콘솔의 셰이더 오류를 확인해 주세요.",L"렌더링 오류",MB_OK|MB_ICONERROR);
@@ -127,8 +152,49 @@ bool Renderer::IsInitialized()
 	return m_Initialized;
 }
 
+void Renderer::DrawArraysCounted(GLenum mode, GLint first, GLsizei count)
+{
+    ++m_FrameDrawCalls;m_Vertices+=count;
+    glDrawArrays(mode,first,count);
+}
+
+void Renderer::PrintFrameDrawCalls()
+{
+    Flush("frame_end");
+    if(m_CurrentGpu){glQueryCounter(m_CurrentGpu->query[5],GL_TIMESTAMP);m_CurrentGpu->pending=true;m_CurrentGpu=nullptr;}
+    auto& perf=Performance::Profiler::Get();
+    perf.Gauge("render.draw_calls",double(m_FrameDrawCalls));perf.Gauge("render.logical_draw_requests",double(m_DrawRequests));
+    perf.Gauge("render.vertices_submitted",double(m_Vertices));perf.Gauge("render.upload_bytes",double(m_UploadBytes));
+    perf.Gauge("render.instance_draw_calls",double(m_InstanceDraws));perf.Gauge("render.instances",double(m_InstanceTotal));
+    perf.Gauge("render.program_changes",double(m_ProgramChanges));perf.Gauge("text.glyph_cache_misses",double(m_GlyphMisses));
+    perf.Gauge("text.atlas_pages",double(m_Atlases.size()));perf.Gauge("cache.static_geometry_entries",double(m_StaticGeometry.size()));
+    perf.Gauge("window.width_px",m_WindowSizeX);perf.Gauge("window.height_px",m_WindowSizeY);
+    size_t staticBytes=0;for(const auto& item:m_StaticGeometry)for(const auto& part:item.second)staticBytes+=size_t(part.count)*sizeof(ModelVertex);
+    perf.Gauge("memory.static_geometry_gpu_bytes",double(staticBytes));perf.Gauge("memory.glyph_atlas_gpu_bytes",double(m_Atlases.size()*1024*1024));
+    perf.Gauge("memory.batch_cpu_capacity_bytes",double(m_Batch.capacity()*sizeof(BatchVertex)+m_Instances.capacity()*sizeof(Instance)));
+    if(perf.Detailed())for(int i=0;i<16;++i){auto error=glGetError();if(error==GL_NO_ERROR)break;perf.Count("opengl.error."+std::to_string(error));}
+    if(m_LogEveryFrame){std::cout<<"[Frame "<<m_FrameNumber<<"] draw calls: "<<m_FrameDrawCalls<<" | FPS: ";
+        if(m_FrameNumber<2)std::cout<<"N/A";else std::cout<<std::round(m_FrameFps*10)/10;std::cout<<'\n';}
+}
+
 void Renderer::BeginFrame()
 {
+    // Start-to-start time includes presentation, console output, and frame pacing.
+    const auto now=std::chrono::steady_clock::now();
+    if(m_FrameNumber>0){
+        const double seconds=std::chrono::duration<double>(now-m_PreviousFrameStart).count();
+        m_FrameFps=seconds>0?1.0/seconds:0.0;
+    }
+    m_PreviousFrameStart=now;
+    Flush("frame_begin");
+    m_FrameDrawCalls=m_DrawRequests=m_UploadBytes=m_Vertices=m_InstanceDraws=m_InstanceTotal=m_ProgramChanges=m_GlyphMisses=0;
+    PollGpu();
+    ++m_FrameNumber;
+    if(Performance::Profiler::Get().SampleFrame()){
+        auto& frame=m_GpuFrames[m_FrameNumber%8];
+        if(!frame.pending){if(!frame.query[0])glGenQueries(6,frame.query);frame.frame=Performance::Profiler::Get().Frame();m_CurrentGpu=&frame;glQueryCounter(frame.query[0],GL_TIMESTAMP);}
+        else Performance::Profiler::Get().Count("profiling.gpu_samples_skipped");
+    }
 	if (m_SceneFramebuffer > 0)
 	{
 		glBindFramebuffer(GL_FRAMEBUFFER, m_SceneFramebuffer);
@@ -144,83 +210,37 @@ void Renderer::BeginFrame()
 
 void Renderer::SetMaterial(int material)
 {
-    m_DrawShader = (material == 3 || material == 8) && m_LakeShader ? m_LakeShader : m_SolidRectShader;
-    glUseProgram(m_DrawShader);
-    glUniform1i(Uniform(m_DrawShader, "u_Material"), material);
-    if(m_DrawShader==m_LakeShader)glUniform1i(Uniform(m_DrawShader,"u_GenericWater"),material==8);
+    if(m_Material!=material)Flush("material_change");
+    m_Material=material;
+    m_DrawShader=(material==3||material==8)?m_LakeShader:m_SolidRectShader;
 }
 
 void Renderer::SetWorld(float cameraX, float cameraY, float time)
 {
+    Flush("world_change");
     GLuint programs[] = {m_SolidRectShader, m_LakeShader};
     for (GLuint program : programs) if (program) {
-        glUseProgram(program);
+        UseProgram(program);
         glUniform2f(Uniform(program,"u_Origin"),cameraX-m_WindowSizeX*.5f,cameraY-m_WindowSizeY*.5f);
         glUniform1f(Uniform(program,"u_Time"),time);
         glUniform1f(Uniform(program,"u_RenderScale"),(float)m_RenderScale);
     }
 }
 
-void Renderer::DrawCachedModel(GLuint buffer, int vertexCount, float x, float y, float scale, float flash, int material)
-{
-    SetMaterial(material);
-    glUseProgram(m_DrawShader);
-    glUniform1i(Uniform(m_DrawShader,"u_Model"),1);
-    glUniform2f(Uniform(m_DrawShader,"u_ModelScale"),2.f*scale/m_WindowSizeX,2.f*scale/m_WindowSizeY);
-    glUniform4f(Uniform(m_DrawShader,"u_Trans"),2.f*x/m_WindowSizeX,2.f*y/m_WindowSizeY,0,1);
-    glUniform4f(Uniform(m_DrawShader,"u_Color"),1+flash,1+flash,1+flash,1);
-    glBindBuffer(GL_ARRAY_BUFFER,buffer);
-    glEnableVertexAttribArray(0); glEnableVertexAttribArray(2);
-    glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,sizeof(ModelVertex),0);
-    glVertexAttribPointer(2,4,GL_FLOAT,GL_FALSE,sizeof(ModelVertex),(void*)(2*sizeof(float)));
-    glVertexAttrib1f(1,1);
-    glDrawArrays(GL_TRIANGLES,0,vertexCount);
-    glDisableVertexAttribArray(0); glDisableVertexAttribArray(2);
-    glUniform1i(Uniform(m_DrawShader,"u_Model"),0);
-}
-
 void Renderer::DrawFlame(float x,float y,float size)
 {
-    SetMaterial(7);
+    Flush("flame_uniform");
+    SetMaterial(7);UseProgram(m_DrawShader);
     glUniform4f(Uniform(m_DrawShader,"u_Flame"),
         (x+m_WindowSizeX*.5f)*m_RenderScale,(y+m_WindowSizeY*.5f)*m_RenderScale,size*m_RenderScale,size*2*m_RenderScale);
     DrawSolidQuad(x-size,y,x+size,y,x+size,y+size*2,x-size,y+size*2,1,1,1,1);
     SetMaterial(0);
 }
 
-void Renderer::DrawShadow(float x, float y, float radius, float length)
-{
-    // Actual elliptical geometry: no rectangular mask can leak onto the terrain.
-    SetMaterial(0);
-    const int segments=64;
-    float vertices[(segments+2)*4]={};
-    const float cx=x+length*.35f, cy=y-length*.18f;
-    GetGLPosition(cx,cy,&vertices[0],&vertices[1]);
-    vertices[3]=1.f;
-    for(int i=0;i<=segments;++i) {
-        float angle=i*6.2831853f/segments;
-        float along=std::cos(angle)*(radius+length*.45f);
-        float across=std::sin(angle)*(radius*.38f+length*.06f);
-        GetGLPosition(cx+along*.88f+across*.47f,cy-along*.47f+across*.88f,
-            &vertices[(i+1)*4],&vertices[(i+1)*4+1]);
-    }
-    glUseProgram(m_DrawShader);
-    glUniform4f(Uniform(m_DrawShader,"u_Trans"),0,0,0,1);
-    glUniform4f(Uniform(m_DrawShader,"u_Color"),.035f,.05f,.065f,.38f);
-    glBindBuffer(GL_ARRAY_BUFFER,m_VBOTriangle);
-    glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STREAM_DRAW);
-    glEnableVertexAttribArray(0);
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,4*sizeof(float),0);
-    glVertexAttribPointer(1,1,GL_FLOAT,GL_FALSE,4*sizeof(float),(void*)(3*sizeof(float)));
-    glDrawArrays(GL_TRIANGLE_FAN,0,segments+2);
-    glDisableVertexAttribArray(0);
-    glDisableVertexAttribArray(1);
-    glVertexAttrib1f(1,1.f);
-}
-
 void Renderer::EndFrame(float timeSeconds)
 {
+    PERF_SCOPE("render.postprocess.submit");Flush("postprocess");
+    if(m_CurrentGpu){glQueryCounter(m_CurrentGpu->query[1],GL_TIMESTAMP);glQueryCounter(m_CurrentGpu->query[2],GL_TIMESTAMP);}
 	glBindFramebuffer(GL_FRAMEBUFFER, 0);
 	glViewport(0, 0, m_WindowSizeX, m_WindowSizeY);
 
@@ -231,27 +251,31 @@ void Renderer::EndFrame(float timeSeconds)
 
 	glDisable(GL_BLEND);
 	glClear(GL_COLOR_BUFFER_BIT);
-	glUseProgram(m_PostProcessShader);
+	UseProgram(m_PostProcessShader);
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, m_SceneTexture);
 	glUniform1i(Uniform(m_PostProcessShader, "u_Scene"), 0);
 	glUniform1f(Uniform(m_PostProcessShader, "u_Time"), timeSeconds);
+    glUniform1i(Uniform(m_PostProcessShader,"u_Enabled"),m_Postprocess?1:0);
 	glUniform2f(Uniform(m_PostProcessShader, "u_Resolution"), (float)m_WindowSizeX*m_RenderScale, (float)m_WindowSizeY*m_RenderScale);
 
 	int attribPosition = glGetAttribLocation(m_PostProcessShader, "a_Position");
 	glEnableVertexAttribArray(attribPosition);
 	glBindBuffer(GL_ARRAY_BUFFER, m_VBOFullscreen);
 	glVertexAttribPointer(attribPosition, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 3, 0);
-	glDrawArrays(GL_TRIANGLES, 0, 6);
+	DrawArraysCounted(GL_TRIANGLES, 0, 6);
 	glDisableVertexAttribArray(attribPosition);
 
 	glBindTexture(GL_TEXTURE_2D, 0);
-	glUseProgram(0);
+	UseProgram(0);
+    if(m_CurrentGpu){glQueryCounter(m_CurrentGpu->query[3],GL_TIMESTAMP);glQueryCounter(m_CurrentGpu->query[4],GL_TIMESTAMP);}
 	glEnable(GL_BLEND);
 }
 
 void Renderer::SetWindowSize(int windowSizeX, int windowSizeY)
 {
+    PERF_SCOPE("window.resize");
+    Flush("resize");
 	if (windowSizeX <= 0)
 	{
 		windowSizeX = 1;
@@ -307,6 +331,7 @@ void Renderer::CreateVertexBufferObjects()
 
 void Renderer::CreateSceneTarget()
 {
+    PERF_SCOPE("render.framebuffer_allocate");
 	DestroySceneTarget();
 
 	if (m_PostProcessShader == 0 || m_WindowSizeX == 0 || m_WindowSizeY == 0)
@@ -413,106 +438,6 @@ GLuint Renderer::CompileShaders(const char* vertexFile, const char* fragmentFile
     return program;
 }
 
-void Renderer::DrawSolidRect(float x, float y, float z, float size, float r, float g, float b, float a)
-{
-	float newX, newY;
-
-	GetGLPosition(x, y, &newX, &newY);
-
-	glUseProgram(m_DrawShader);
-
-	glUniform4f(Uniform(m_DrawShader, "u_Trans"), newX, newY, 0, size);
-	glUniform4f(Uniform(m_DrawShader, "u_Color"), r, g, b, a);
-
-	int attribPosition = glGetAttribLocation(m_DrawShader, "a_Position");
-	glEnableVertexAttribArray(attribPosition);
-	glBindBuffer(GL_ARRAY_BUFFER, m_VBORect);
-	glVertexAttribPointer(attribPosition, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 3, 0);
-
-	glDrawArrays(GL_TRIANGLES, 0, 6);
-
-	glDisableVertexAttribArray(attribPosition);
-
-}
-
-void Renderer::DrawSolidTriangle(float x1, float y1, float x2, float y2, float x3, float y3, float r, float g, float b, float a)
-{
-	float vertices[9];
-
-	GetGLPosition(x1, y1, &vertices[0], &vertices[1]);
-	vertices[2] = 0.f;
-	GetGLPosition(x2, y2, &vertices[3], &vertices[4]);
-	vertices[5] = 0.f;
-	GetGLPosition(x3, y3, &vertices[6], &vertices[7]);
-	vertices[8] = 0.f;
-
-	glUseProgram(m_DrawShader);
-
-	glUniform4f(Uniform(m_DrawShader, "u_Trans"), 0.f, 0.f, 0.f, 1.f);
-	glUniform4f(Uniform(m_DrawShader, "u_Color"), r, g, b, a);
-
-	int attribPosition = glGetAttribLocation(m_DrawShader, "a_Position");
-	glEnableVertexAttribArray(attribPosition);
-	glBindBuffer(GL_ARRAY_BUFFER, m_VBOTriangle);
-	glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices, GL_DYNAMIC_DRAW);
-	glVertexAttribPointer(attribPosition, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 3, 0);
-
-	glDrawArrays(GL_TRIANGLES, 0, 3);
-
-	glDisableVertexAttribArray(attribPosition);
-
-}
-
-void Renderer::DrawSolidQuad(float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4, float r, float g, float b, float a)
-{
-    float vertices[18]={};
-    GetGLPosition(x1,y1,&vertices[0],&vertices[1]);
-    GetGLPosition(x2,y2,&vertices[3],&vertices[4]);
-    GetGLPosition(x3,y3,&vertices[6],&vertices[7]);
-    GetGLPosition(x1,y1,&vertices[9],&vertices[10]);
-    GetGLPosition(x3,y3,&vertices[12],&vertices[13]);
-    GetGLPosition(x4,y4,&vertices[15],&vertices[16]);
-    glUseProgram(m_DrawShader);
-    glUniform4f(Uniform(m_DrawShader,"u_Trans"),0,0,0,1);
-    glUniform4f(Uniform(m_DrawShader,"u_Color"),r,g,b,a);
-    glBindBuffer(GL_ARRAY_BUFFER,m_VBOTriangle);
-    glBufferData(GL_ARRAY_BUFFER,sizeof(vertices),vertices,GL_STREAM_DRAW);
-    glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,3*sizeof(float),0);
-    glDrawArrays(GL_TRIANGLES,0,6);
-    glDisableVertexAttribArray(0);
-}
-
-void Renderer::DrawSolidEllipse(float x, float y, float radiusX, float radiusY, int segments, float r, float g, float b, float a)
-{
-	if (segments < 8)
-	{
-		segments = 8;
-	}
-	if (segments > 96)
-	{
-		segments = 96;
-	}
-
-	float vertices[98 * 3] = {};
-	GetGLPosition(x, y, &vertices[0], &vertices[1]);
-	for (int i = 0; i <= segments; ++i) {
-		float angle = i * 6.2831853f / segments;
-		GetGLPosition(x + std::cos(angle)*radiusX, y + std::sin(angle)*radiusY,
-			&vertices[(i+1)*3], &vertices[(i+1)*3+1]);
-	}
-	glUseProgram(m_DrawShader);
-	glUniform4f(Uniform(m_DrawShader,"u_Trans"),0,0,0,1);
-	glUniform4f(Uniform(m_DrawShader,"u_Color"),r,g,b,a);
-	GLint position=glGetAttribLocation(m_DrawShader,"a_Position");
-	glBindBuffer(GL_ARRAY_BUFFER,m_VBOTriangle);
-	glBufferData(GL_ARRAY_BUFFER,(segments+2)*3*sizeof(float),vertices,GL_STREAM_DRAW);
-	glEnableVertexAttribArray(position);
-	glVertexAttribPointer(position,3,GL_FLOAT,GL_FALSE,3*sizeof(float),0);
-	glDrawArrays(GL_TRIANGLE_FAN,0,segments+2);
-	glDisableVertexAttribArray(position);
-}
-
 bool Renderer::EnsureTextFont()
 {
 	if (m_TextFont != NULL)
@@ -555,6 +480,7 @@ const Renderer::Glyph& Renderer::GetTextGlyph(wchar_t character)
 {
     auto found=m_TextGlyphs.find(character);
     if(found!=m_TextGlyphs.end()) return found->second;
+    PERF_SCOPE("text.glyph_rasterize_upload");++m_GlyphMisses;
     Glyph glyph;
     if(!EnsureTextFont()) return m_TextGlyphs.emplace(character,glyph).first->second;
     HDC dc=CreateCompatibleDC(nullptr);
@@ -575,17 +501,33 @@ const Renderer::Glyph& Renderer::GetTextGlyph(wchar_t character)
                 std::vector<unsigned char> coverage(glyph.width*glyph.height);
                 for(int y=0;y<glyph.height;++y) for(int x=0;x<glyph.width;++x)
                     coverage[y*glyph.width+x]=(unsigned char)(bitmap[y*pitch+x]*255/64);
-                glGenTextures(1,&glyph.texture);
-                glBindTexture(GL_TEXTURE_2D,glyph.texture);
-                GLint alignment=4;
-                glGetIntegerv(GL_UNPACK_ALIGNMENT,&alignment);
+                const int atlasSize=1024;
+                if(m_Atlases.empty()||m_Atlases.back().y+glyph.height+2>atlasSize){
+                    Atlas atlas;glGenTextures(1,&atlas.texture);glBindTexture(GL_TEXTURE_2D,atlas.texture);
+                    std::vector<unsigned char> empty(atlasSize*atlasSize,0);
+                    glTexImage2D(GL_TEXTURE_2D,0,GL_R8,atlasSize,atlasSize,0,GL_RED,GL_UNSIGNED_BYTE,empty.data());
+                    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+                    m_Atlases.push_back(atlas);m_UploadBytes+=empty.size();
+                }
+                if(m_Atlases.back().x+glyph.width+1>atlasSize){auto& page=m_Atlases.back();page.x=1;page.y+=page.row+2;page.row=0;}
+                if(m_Atlases.back().y+glyph.height+1>atlasSize){
+                    // Retry on a fresh page without dropping the glyph.
+                    Atlas atlas;glGenTextures(1,&atlas.texture);glBindTexture(GL_TEXTURE_2D,atlas.texture);
+                    std::vector<unsigned char> empty(atlasSize*atlasSize,0);
+                    glTexImage2D(GL_TEXTURE_2D,0,GL_R8,atlasSize,atlasSize,0,GL_RED,GL_UNSIGNED_BYTE,empty.data());
+                    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+                    m_Atlases.push_back(atlas);m_UploadBytes+=empty.size();
+                }
+                auto& page=m_Atlases.back();glyph.texture=page.texture;
+                glyph.u0=float(page.x)/atlasSize;glyph.v0=float(page.y)/atlasSize;
+                glyph.u1=float(page.x+glyph.width)/atlasSize;glyph.v1=float(page.y+glyph.height)/atlasSize;
+                glBindTexture(GL_TEXTURE_2D,page.texture);GLint alignment=4;glGetIntegerv(GL_UNPACK_ALIGNMENT,&alignment);
                 glPixelStorei(GL_UNPACK_ALIGNMENT,1);
-                glTexImage2D(GL_TEXTURE_2D,0,GL_R8,glyph.width,glyph.height,0,GL_RED,GL_UNSIGNED_BYTE,coverage.data());
-                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
-                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-                glPixelStorei(GL_UNPACK_ALIGNMENT,alignment);
+                glTexSubImage2D(GL_TEXTURE_2D,0,page.x,page.y,glyph.width,glyph.height,GL_RED,GL_UNSIGNED_BYTE,coverage.data());
+                glPixelStorei(GL_UNPACK_ALIGNMENT,alignment);m_UploadBytes+=coverage.size();
+                page.x+=glyph.width+2;page.row=(std::max)(page.row,glyph.height);
             }
         }
     }
@@ -603,31 +545,6 @@ const Renderer::Glyph& Renderer::GetTextGlyph(wchar_t character)
 float Renderer::TextAdvance(wchar_t character)
 {
     return GetTextGlyph(character).advance*.5f;
-}
-
-void Renderer::DrawText(float x,float y,const wchar_t* text,float r,float g,float b,float a)
-{
-    if(!text||!EnsureTextFont()) return;
-    const float start=x;
-    GLuint previous=m_DrawShader;
-    m_DrawShader=m_TextShader;
-    glActiveTexture(GL_TEXTURE0);
-    for(const wchar_t* c=text;*c;++c) {
-        if(*c==L'\n') {x=start;y-=32;continue;}
-        const Glyph& glyph=GetTextGlyph(*c);
-        if(glyph.texture) {
-            float left=x+glyph.left*.5f,bottom=y+(glyph.top-glyph.height)*.5f;
-            float w=glyph.width*.5f,h=glyph.height*.5f;
-            glUseProgram(m_TextShader);
-            glBindTexture(GL_TEXTURE_2D,glyph.texture);
-            glUniform1i(Uniform(m_TextShader,"u_Glyph"),0);
-            glUniform4f(Uniform(m_TextShader,"u_TextRect"),left+m_WindowSizeX*.5f,bottom+m_WindowSizeY*.5f,w,h);
-            DrawSolidQuad(left,bottom,left+w,bottom,left+w,bottom+h,left,bottom+h,r,g,b,a);
-        }
-        x+=glyph.advance*.5f;
-    }
-    glBindTexture(GL_TEXTURE_2D,0);
-    m_DrawShader=previous;
 }
 
 void Renderer::GetGLPosition(float x, float y, float *newX, float *newY)

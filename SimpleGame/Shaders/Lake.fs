@@ -1,6 +1,7 @@
 #version 330
 layout(location=0) out vec4 FragColor;
 uniform vec4 u_Color;
+in vec4 v_Tint;
 uniform vec2 u_Origin;
 uniform float u_Time;
 uniform float u_RenderScale;
@@ -32,5 +33,5 @@ void main() {
     float foam=(1.0-smoothstep(.01,.11,shore))*(.5+.5*sin(shore*160.0-u_Time*2.0+h));
     water+=vec3(.60,.72,.65)*foam*.34;
     water+=vec3(1,.89,.65)*spec*.65;
-    FragColor=vec4(water,u_Color.a);
+    FragColor=vec4(water,u_Color.a*v_Tint.a);
 }

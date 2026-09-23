@@ -363,6 +363,10 @@ MigrationBackup/
 FodyWeavers.xsd
 # Downloaded dependency sources and intermediate builds
 /.dependency-build/
+# Runtime profiling output (analysis tools and documentation remain tracked)
+performance*.jsonl*
+renderer-test-performance.jsonl*
+/performance-results/
 # Ship architecture-specific import libraries and runtime DLLs.
 !/SimpleGame/Dependencies/Win32/
 !/SimpleGame/Dependencies/x64/

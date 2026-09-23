@@ -5,10 +5,12 @@ layout(location=0) out vec4 FragColor;
 
 uniform sampler2D u_Scene;
 uniform float u_Time;
+uniform bool u_Enabled;
 uniform vec2 u_Resolution;
 
 void main()
 {
+	if(!u_Enabled){FragColor=texture(u_Scene,v_Uv);return;}
 	vec2 pixel=1.0/u_Resolution;
     vec3 center=texture(u_Scene,v_Uv).rgb;
     vec3 north=texture(u_Scene,v_Uv+vec2(0,pixel.y)).rgb;

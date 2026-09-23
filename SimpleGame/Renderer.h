@@ -6,7 +6,9 @@
 #include <iostream>
 #include <map>
 #include <vector>
+#include <chrono>
 #include "Actor.h"
+#include "Profiler.h"
 
 #include "Dependencies\glew.h"
 
@@ -30,6 +32,12 @@ public:
 	bool IsInitialized();
 	void BeginFrame();
 	void EndFrame(float timeSeconds);
+    // Report after overlays/UI: EndFrame only finishes the postprocess pass.
+    void PrintFrameDrawCalls();
+    void Flush(const char* reason="explicit");
+    void DrawStaticGeometry(const std::string& key,float x,float y,const std::function<void()>& build);
+    void ClearStaticGeometry();
+    std::uint64_t FrameDrawCalls() const { return m_FrameDrawCalls; }
 	void SetMaterial(int material);
     float TextAdvance(wchar_t character);
 	void DrawShadow(float x, float y, float radius, float length);
@@ -42,6 +50,33 @@ public:
 	void DrawText(float x, float y, const wchar_t* text, float r, float g, float b, float a);
 
 private:
+    struct BatchVertex {float x,y,r,g,b,a,u,v;};
+    struct Instance {float m00,m01,m10,m11,x,y,flash,pad;};
+    struct StaticPart {GLuint buffer=0;int count=0,material=0;};
+    struct Atlas {GLuint texture=0;int x=1,y=1,row=0;};
+    struct GpuFrame {GLuint query[6]{};bool pending=false;std::uint64_t frame=0;};
+    std::vector<BatchVertex> m_Batch;
+    std::vector<Instance> m_Instances;
+    std::map<std::string,std::vector<StaticPart>> m_StaticGeometry;
+    std::vector<StaticPart>* m_Capture=nullptr;
+    std::vector<Atlas> m_Atlases;
+    ActorPoint m_PrimitiveOffset{};
+    GpuFrame m_GpuFrames[8];GpuFrame* m_CurrentGpu=nullptr;
+    GLuint m_BatchProgram=0,m_BatchTexture=0,m_InstanceMesh=0,m_ActiveProgram=0;
+    GLuint m_BatchVao=0,m_ModelVao=0,m_InstanceBuffer=0,m_ShadowMesh=0;
+    int m_Material=0,m_BatchMaterial=0,m_InstanceCount=0,m_InstanceMaterial=0;
+    bool m_Batching=true,m_StaticCaching=true,m_LogEveryFrame=false,m_Postprocess=true;
+    int m_Vsync=1;
+    std::uint64_t m_DrawRequests=0,m_UploadBytes=0,m_Vertices=0,m_InstanceDraws=0,m_InstanceTotal=0,m_ProgramChanges=0,m_GlyphMisses=0;
+    void UseProgram(GLuint program);
+    void QueueTriangle(const BatchVertex& a,const BatchVertex& b,const BatchVertex& c,GLuint texture=0);
+    void QueueInstance(GLuint mesh,int count,int material,const Instance& instance);
+    void PollGpu();
+    const std::vector<ActorPoint>& Circle(int segments);
+    void DrawArraysCounted(GLenum mode, GLint first, GLsizei count);
+    std::uint64_t m_FrameDrawCalls=0, m_FrameNumber=0;
+    std::chrono::steady_clock::time_point m_PreviousFrameStart{};
+    double m_FrameFps=0;
     struct ClipState {GLboolean enabled;GLint box[4];GLint viewport[4];};
     std::vector<ClipState> m_ClipStates;
 	void Initialize(int windowSizeX, int windowSizeY);
@@ -57,6 +92,7 @@ private:
     struct Glyph {
         GLuint texture=0;
         int width=0, height=0, left=0, top=0, advance=0;
+        float u0=0,v0=0,u1=0,v1=0;
     };
     const Glyph& GetTextGlyph(wchar_t character);
 

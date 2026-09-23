@@ -82,10 +82,12 @@ int index(int x,int y){return y*Size+x;}
 bool inside(int x,int y){return x>0&&y>0&&x<Size-1&&y<Size-1;}
 bool open(const State& s,int x,int y){return inside(x,y)&&(s.tiles[index(x,y)]==Grass||s.tiles[index(x,y)]==Path);}
 bool canStand(const State& s,Point p){
+    Performance::Profiler::Get().Count("collision.footprint_queries");
     for(float x:{-BodyRadius,BodyRadius})for(float y:{-BodyRadius,BodyRadius})if(!open(s,int(std::floor(p.x+x)),int(std::floor(p.y+y))))return false;
     return true;
 }
 void cacheTerrain(State& s){
+    PERF_SCOPE("terrain.build_upload");
     using Vertex=Renderer::ModelVertex;
     std::array<std::vector<Vertex>,3> ground;
     std::vector<Vertex> map;
@@ -104,16 +106,19 @@ void cacheTerrain(State& s){
     s.minimap.Upload(map);
 }
 void move(State& s,Point& p,Point velocity,float dt){
+    Performance::Profiler::Get().Count("collision.move_queries");
     Point test={p.x+velocity.x*dt,p.y};if(canStand(s,test))p=test;
     test={p.x,p.y+velocity.y*dt};if(canStand(s,test))p=test;
 }
 bool lineClear(const State& s,Point a,Point b){
+    Performance::Profiler::Get().Count("collision.line_queries");
     int steps=std::max(1,int(distance(a,b)*12));
     for(int i=0;i<=steps;++i){float t=float(i)/steps;Point p={a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t};
         if(!open(s,int(std::floor(p.x)),int(std::floor(p.y))))return false;}
     return true;
 }
 void flood(State& s,int source){
+    PERF_SCOPE("navigation.flow_field");
     s.flow.fill(-1);std::queue<int> q;q.push(source);s.flow[source]=0;
     while(!q.empty()){int id=q.front();q.pop();int x=id%Size,y=id/Size;
         for(auto d:{std::pair<int,int>{1,0},{-1,0},{0,1},{0,-1}}){int nx=x+d.first,ny=y+d.second;
@@ -127,7 +132,8 @@ void checkComplete(State& s){
 void buildScenery(State& s);
 void configureScene(State& s);
 void generate(State& s){
-    s.seed=s.rng();std::mt19937 random(s.seed);s.tiles.fill(Grass);
+    PERF_SCOPE("level.generate");
+    s.seed=s.rng();Performance::Profiler::Get().Gauge("level.seed",s.seed);std::mt19937 random(s.seed);s.tiles.fill(Grass);
     for(int x=0;x<Size;++x)for(int y=0;y<Size;++y)if(!inside(x,y))s.tiles[index(x,y)]=Tree;
     for(int i=0;i<60;++i){int cx=2+random()%36,cy=2+random()%36,rx=1+random()%3,ry=1+random()%3;
         Tile type=Tile(1+random()%3);
@@ -171,6 +177,7 @@ void generate(State& s){
     buildScenery(s);
 }
 void restart(State& s){
+    PERF_SCOPE("level.restart");
     s.player=Camp;s.direction={0,-1};s.xp=s.totalXp=0;s.level=1;s.hp=100;s.points=s.strength=s.vitality=s.guard=0;
     s.potions=3;s.shards=s.kills=s.pickups=s.weapon=0;s.complete=s.dead=s.moving=false;s.statsOpen=s.inventoryOpen=false;
     s.attackCooldown=s.slash=s.invulnerable=s.flowTimer=0;s.floating.clear();std::fill(std::begin(s.held),std::end(s.held),false);
@@ -189,6 +196,7 @@ void addXp(State& s,int amount){
     checkComplete(s);
 }
 void attack(State& s){
+    PERF_SCOPE("combat.attack");
     if(!s.playerActor.IsEnabled()||s.dead||s.attackCooldown>0||s.statsOpen||s.inventoryOpen)return;
     s.attackCooldown=.48f;s.slash=.20f;
     s.slashDirection=s.mouseAttack?s.mouseDirection:s.direction;
@@ -205,6 +213,7 @@ void attack(State& s){
     }
 }
 void pickup(State& s){
+    PERF_SCOPE("inventory.pickup");
     if(!s.playerActor.IsEnabled()||s.dead||s.statsOpen||s.inventoryOpen)return;
     bool picked=false;
     for(auto it=s.drops.begin();it!=s.drops.end();){
@@ -222,12 +231,14 @@ void pickup(State& s){
     checkComplete(s);
 }
 void potion(State& s){
+    PERF_SCOPE("inventory.potion");
     if(s.dead)return;
     if(s.potions==0){say(s,L"회복약이 없습니다.");return;}
     if(s.hp==s.maxHp()){say(s,L"체력이 가득 차 있습니다.");return;}
     --s.potions;s.hp=std::min(s.maxHp(),s.hp+50);say(s,L"회복약을 사용했습니다. 체력 +50");
 }
 void allocate(State& s,unsigned char key){
+    PERF_SCOPE("character.allocate_stats");
     if(!s.statsOpen||s.points<=0||s.dead)return;
     if(key=='1'){++s.strength;}else if(key=='2'){++s.vitality;s.hp+=12;}else if(key=='3'){++s.guard;}else return;
     --s.points;say(s,L"능력치가 즉시 반영되었습니다.");
@@ -248,7 +259,7 @@ void panel(Renderer& r,float x,float top,float w,const std::wstring& content){
     rectangle(r,x,top-h,w,h,.045f,.065f,.075f,.94f);label(r,x+16,top-30,lines);
 }
 }
-void Initialize(){if(game)return;game.reset(new State);game->models.Load();std::wcout<<game->models.Status()<<std::endl;configureScene(*game);restart(*game);}
+void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::Environment("SG_SEED","");if(!seed.empty())game->rng.seed(static_cast<unsigned>(std::stoul(seed)));game->models.Load();std::wcout<<game->models.Status()<<std::endl;configureScene(*game);restart(*game);}
 void Shutdown(){game.reset();}
 SceneGraph* GetSceneGraph(){return game?&game->scene:nullptr;}
 void KeyDown(unsigned char key){
@@ -271,6 +282,7 @@ void MouseButton(bool pressed,int x,int y,int width,int height){
     attack(s);
 }
 void simulate(float dt){
+    PERF_SCOPE("gameplay.player_rules");
     if(!game)return;State& s=*game;s.time+=dt;
     if(s.statsOpen||s.inventoryOpen){s.moving=false;return;}
     s.noticeTimer-=dt;
@@ -286,6 +298,7 @@ void simulate(float dt){
     checkComplete(s);
 }
 void updateEnemy(State& s,Enemy& e,float dt){
+    PERF_SCOPE("gameplay.enemy_ai");
     if(s.statsOpen||s.inventoryOpen||s.dead)return;
         e.flash=std::max(0.f,e.flash-dt);e.cooldown=std::max(0.f,e.cooldown-dt);
         if(e.hp<=0){e.respawn-=dt;if(e.respawn<=0&&distance(e.home,s.player)>5){e.p=e.home;e.hp=32;e.cooldown=1;}return;}
@@ -420,8 +433,11 @@ void Draw(Renderer& r,int width,int height){
     if(!game)return;State& s=*game;Point camera=iso(s.playerActor.WorldPosition());camera.y-=20;
     ActorDrawContext context{r,camera,width,height,s.time,&r};
     s.hud.SetClip({-width*.5f,-height*.5f,width*.5f,height*.5f});
+    glClearColor(.12f,.20f,.18f,1);r.BeginFrame();r.SetWorld(camera.x,camera.y,s.time);
     s.scene.PrepareRender(context);
-    r.SetWorld(camera.x,camera.y,s.time);glClearColor(.12f,.20f,.18f,1);r.BeginFrame();
+    Performance::Profiler::Get().Gauge("gameplay.enemies",double(s.enemies.size()));
+    Performance::Profiler::Get().Gauge("gameplay.drops",double(s.drops.size()));
+    Performance::Profiler::Get().Gauge("gameplay.floating_texts",double(s.floating.size()));
     s.scene.Draw(ActorLayer::Ground,context);r.SetMaterial(0);
     s.scene.Draw(ActorLayer::World,context);s.scene.Draw(ActorLayer::Effect,context);
     r.EndFrame(s.time);

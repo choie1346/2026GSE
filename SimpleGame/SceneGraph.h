@@ -1,5 +1,6 @@
-#pragma once
+﻿#pragma once
 #include "Actor.h"
+#include "Profiler.h"
 
 class SceneGraph {
 public:
@@ -22,23 +23,34 @@ public:
         for(auto child:old->Children())if(child.get()==&actor){old->Remove(actor);parent.Add(child);return;}
     }
     void Update(float dt) {
+        PERF_SCOPE("scene.update");
         prepared=false;
-        auto actors=Snapshot();
-        for(auto& a:actors)if(Contains(*a)&&a->IsEnabled()&&a->onUpdate)a->onUpdate(*a,dt);
+        std::vector<std::shared_ptr<Actor>> actors;CollectUpdates(root,actors);
+        Performance::Profiler::Get().Count("scene.update_callbacks",double(actors.size()));
+        for(auto& a:actors)if(Contains(*a)&&a->IsEnabled()&&a->onUpdate){
+            if(Performance::Profiler::Get().Detailed()){Performance::Scope timing("actor.update."+a->name);a->onUpdate(*a,dt);}else a->onUpdate(*a,dt);
+        }
     }
     // Call once after simulation, before the first pass. Mutations in draw callbacks
     // are reflected next PrepareRender; removal/visibility still cancel queued draws.
     void PrepareRender(const ActorDrawContext& context) {
+        PERF_SCOPE("scene.prepare_render");
         stats={};for(auto& queue:queues)queue.clear();
-        Sync(root,ActorSpace::World);
+        {PERF_SCOPE("scene.sync_bounds");Sync(root,ActorSpace::World);}
         ActorRect viewport{-context.width*.5f,-context.height*.5f,context.width*.5f,context.height*.5f};
-        Visit(root,nullptr,viewport,context,false);
+        {PERF_SCOPE("scene.cull_collect");Visit(root,nullptr,viewport,context,false);}
         auto& world=queues[static_cast<size_t>(ActorLayer::World)];
-        std::stable_sort(world.begin(),world.end(),[](const Entry& a,const Entry& b){return a.depth<b.depth;});
+        {PERF_SCOPE("scene.depth_sort");std::stable_sort(world.begin(),world.end(),[](const Entry& a,const Entry& b){return a.depth<b.depth;});}
+        auto& perf=Performance::Profiler::Get();
+        perf.Gauge("scene.nodes_checked",double(stats.nodesChecked));perf.Gauge("scene.nodes_visited",double(stats.nodesVisited));
+        perf.Gauge("scene.subtrees_culled",double(stats.subtreesCulled));perf.Gauge("scene.actors_queued",double(stats.actorsQueued));
+        perf.Gauge("scene.transforms_updated",double(stats.transformsUpdated));perf.Gauge("scene.bounds_updated",double(stats.boundsUpdated));
         prepared=true;
     }
     const RenderStats& Stats()const{return stats;}
     void Draw(ActorLayer layer,const ActorDrawContext& context) {
+        const char* names[]={"ground","world","effect","overlay","ui"};
+        Performance::Scope timing(std::string("render.queue.")+names[static_cast<size_t>(layer)]);
         if(!prepared)PrepareRender(context);
         struct ClipScope {
             ActorClipTarget* target;
@@ -57,7 +69,8 @@ public:
                 context.clipTarget->SetClipRect(clipped.clip,context.width,context.height);++stats.clipChanges;
                 clipInitialized=true;lastClipped=entry.clipped;lastClip=entry.clip;
             }
-            callback(a,clipped);++stats.drawCallbacks;
+            if(Performance::Profiler::Get().Detailed()){Performance::Scope actorTiming(std::string(shadow?"actor.shadow.":"actor.draw.")+a.name);callback(a,clipped);}else callback(a,clipped);
+            ++stats.drawCallbacks;
         };
         if(layer==ActorLayer::World)for(const auto& entry:queue)draw(entry,true);
         for(const auto& entry:queue)draw(entry,false);
@@ -112,6 +125,10 @@ private:
             queues[static_cast<size_t>(a.layer)].push_back({owner,clip,clipped,p.x+p.y});++stats.actorsQueued;
         }
         for(const auto& child:a.Children())Visit(*child,child,clip,context,clipped);
+    }
+    static void CollectUpdates(const Actor& parent,std::vector<std::shared_ptr<Actor>>& result){
+        if(!parent.enabled)return;
+        for(const auto& child:parent.Children()){if(child->onUpdate)result.push_back(child);CollectUpdates(*child,result);}
     }
     static void Collect(const Actor& parent,std::vector<std::shared_ptr<Actor>>& result) {
         for(const auto& child:parent.Children()){result.push_back(child);Collect(*child,result);}

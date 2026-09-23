@@ -90,6 +90,8 @@ clip도 bounds와 같은 픽셀 오프셋 좌표를 사용한다. clip은 자식
 
 ## 검증
 
+렌더러 배칭·인스턴싱과 CPU/GPU 지속 계측은 [Performance.md](Performance.md)를 참고한다.
+
 ```powershell
 MSBuild SimpleGame.sln /p:Configuration=Debug /p:Platform=x64
 MSBuild tests/SceneGraphTests.vcxproj /p:Configuration=Debug /p:Platform=Win32

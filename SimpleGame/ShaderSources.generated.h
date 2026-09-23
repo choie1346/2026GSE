@@ -8,6 +8,11 @@ static const Entry entries[] = {
 layout(location=0) in vec3 a_Position;
 layout(location=1) in float a_Coverage;
 layout(location=2) in vec4 a_Tint;
+layout(location=3) in vec2 a_Uv;
+layout(location=4) in vec4 a_InstanceBasis;
+layout(location=5) in vec4 a_InstanceOffset;
+out vec2 v_Uv;
+uniform bool u_Instanced;
 uniform bool u_Model;
 uniform vec2 u_ModelScale;
 out vec4 v_Tint;
@@ -20,6 +25,12 @@ void main()
 	newPosition.xy = a_Position.xy*u_Trans.w + u_Trans.xy;
     if(u_Model) newPosition.xy=a_Position.xy*u_ModelScale+u_Trans.xy;
     v_Tint=u_Model?a_Tint:vec4(1.0);
+    v_Uv=a_Uv;
+    if(u_Instanced) {
+        vec2 p=vec2(dot(a_InstanceBasis.xy,a_Position.xy),dot(a_InstanceBasis.zw,a_Position.xy))+a_InstanceOffset.xy;
+        newPosition.xy=p*u_ModelScale;
+        v_Tint.rgb*=1.0+a_InstanceOffset.z;
+    }
 	newPosition.z = 0;
 	newPosition.w= 1;
 	gl_Position = newPosition;
@@ -112,6 +123,7 @@ void main()
 {"./Shaders/Lake.fs", R"GLSL(#version 330
 layout(location=0) out vec4 FragColor;
 uniform vec4 u_Color;
+in vec4 v_Tint;
 uniform vec2 u_Origin;
 uniform float u_Time;
 uniform float u_RenderScale;
@@ -143,7 +155,7 @@ void main() {
     float foam=(1.0-smoothstep(.01,.11,shore))*(.5+.5*sin(shore*160.0-u_Time*2.0+h));
     water+=vec3(.60,.72,.65)*foam*.34;
     water+=vec3(1,.89,.65)*spec*.65;
-    FragColor=vec4(water,u_Color.a);
+    FragColor=vec4(water,u_Color.a*v_Tint.a);
 }
 )GLSL"},
 {"./Shaders/PostProcess.vs", R"GLSL(#version 330
@@ -164,10 +176,12 @@ layout(location=0) out vec4 FragColor;
 
 uniform sampler2D u_Scene;
 uniform float u_Time;
+uniform bool u_Enabled;
 uniform vec2 u_Resolution;
 
 void main()
 {
+	if(!u_Enabled){FragColor=texture(u_Scene,v_Uv);return;}
 	vec2 pixel=1.0/u_Resolution;
     vec3 center=texture(u_Scene,v_Uv).rgb;
     vec3 north=texture(u_Scene,v_Uv+vec2(0,pixel.y)).rgb;
@@ -199,13 +213,12 @@ void main()
 )GLSL"},
 {"./Shaders/Text.fs", R"GLSL(#version 330
 layout(location=0) out vec4 FragColor;
+in vec2 v_Uv;
+in vec4 v_Tint;
 uniform sampler2D u_Glyph;
-uniform vec4 u_TextRect;
-uniform vec4 u_Color;
 void main() {
-    vec2 uv=(gl_FragCoord.xy-u_TextRect.xy)/u_TextRect.zw;
-    float coverage=texture(u_Glyph,vec2(uv.x,1.0-uv.y)).r;
-    FragColor=vec4(u_Color.rgb,u_Color.a*coverage);
+    float coverage=texture(u_Glyph,v_Uv).r;
+    FragColor=vec4(v_Tint.rgb,v_Tint.a*coverage);
 }
 )GLSL"},
 };

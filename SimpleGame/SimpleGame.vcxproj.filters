@@ -25,6 +25,7 @@
     <None Include="GenerateShaderSources.ps1"><Filter>리소스 파일</Filter></None>
     <None Include="FirstLevel.md"><Filter>리소스 파일</Filter></None>
     <None Include="SceneGraph.md"><Filter>리소스 파일</Filter></None>
+    <None Include="Performance.md"><Filter>리소스 파일</Filter></None>
     <ClInclude Include="ShaderSources.generated.h"><Filter>헤더 파일</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -36,6 +37,7 @@
     </ClInclude>
     <ClInclude Include="Actor.h" />
     <ClInclude Include="SceneGraph.h" />
+    <ClInclude Include="Profiler.h" />
     <ClInclude Include="Renderer.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
@@ -49,6 +51,7 @@
     <ClCompile Include="SimpleGame.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="RendererBatch.cpp" />
     <ClCompile Include="Renderer.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
