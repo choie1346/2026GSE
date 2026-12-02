@@ -1,6 +1,6 @@
 param([switch]$Check)
 $ErrorActionPreference = 'Stop'
-$shaderNames = @('SolidRect.vs', 'SolidRect.fs', 'Lake.fs', 'PostProcess.vs', 'PostProcess.fs', 'Text.fs')
+$shaderNames = @('SolidRect.vs', 'SolidRect.fs', 'Lake.fs', 'PostProcess.vs', 'PostProcess.fs', 'Text.fs', 'Character.vs', 'Character.fs')
 $lines = [System.Collections.Generic.List[string]]::new()
 $lines.Add('// Generated from Shaders by GenerateShaderSources.ps1. Do not edit directly.')
 $lines.Add('#pragma once')

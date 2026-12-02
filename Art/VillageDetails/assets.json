@@ -1,0 +1,23 @@
+{
+  "assets": [
+    "village-well",
+    "ruin-arch",
+    "market-stall",
+    "park-bench",
+    "street-lantern",
+    "village-fountain",
+    "garden-pavilion",
+    "traders-cart",
+    "notice-board",
+    "windmill",
+    "flower-planter",
+    "village-gate",
+    "garden-fence",
+    "moon-shrine",
+    "storage-shed",
+    "broken-pillar",
+    "blacksmith-forge",
+    "herbalist-stall"
+  ],
+  "style": "rounded ceramic village furnishings"
+}

@@ -120,5 +120,16 @@ int main() {
     sortedClips.PrepareRender(clippedContext);sortedClips.Draw(ActorLayer::World,clippedContext);
     assert((clipOrder==std::vector<float>{-90,-80,-90}));
     assert(target.depth==0);
-    std::cout<<"SceneGraph tests passed (hierarchy, lifetime, clips, culling, cache, render queues)\n";
+    // A walkable ruin floor stays beneath a moving player on either side of its anchor.
+    SceneGraph ruins;std::vector<int> ruinOrder;
+    auto& arch=ruins.Create("Arch",{0,0});arch.onDraw=[&](Actor&,const ActorDrawContext&){ruinOrder.push_back(2);};
+    auto& floor=ruins.Create(arch,"Terrace");floor.layer=ActorLayer::Ground;floor.onDraw=[&](Actor&,const ActorDrawContext&){ruinOrder.push_back(0);};
+    auto& terrain=ruins.Create("Terrain");terrain.layer=ActorLayer::Ground;terrain.drawOrder=-100;terrain.onDraw=[&](Actor&,const ActorDrawContext&){ruinOrder.push_back(3);};
+    auto& hero=ruins.Create("Player");hero.onDraw=[&](Actor&,const ActorDrawContext&){ruinOrder.push_back(1);};
+    for(auto position:{ActorPoint{-1,-1},ActorPoint{1,1},ActorPoint{-1,1},ActorPoint{1,-1}}){
+        hero.p=position;ruinOrder.clear();ruins.PrepareRender(context);ruins.Draw(ActorLayer::Ground,context);ruins.Draw(ActorLayer::World,context);
+        assert(ruinOrder.size()==4&&ruinOrder[0]==3&&ruinOrder[1]==0);
+        assert(std::find(ruinOrder.begin(),ruinOrder.end(),1)>ruinOrder.begin()+1);
+    }
+    std::cout<<"SceneGraph tests passed (hierarchy, lifetime, clips, culling, cache, render queues, walkable ruin floor)\n";
 }

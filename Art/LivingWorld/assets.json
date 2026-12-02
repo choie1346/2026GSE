@@ -1,0 +1,37 @@
+{
+  "npcs": [
+    "mara",
+    "toben",
+    "ilse",
+    "ren",
+    "nia",
+    "orin",
+    "sella",
+    "eda",
+    "don",
+    "juri",
+    "kade",
+    "mira",
+    "bora",
+    "yuna",
+    "hane",
+    "sori",
+    "iven",
+    "garan",
+    "bram"
+  ],
+  "creatures": [
+    "slime",
+    "wolf",
+    "moss-king",
+    "alpha-wolf",
+    "stone-warden",
+    "thorn-seer",
+    "final-guardian"
+  ],
+  "environment": [
+    "memory-fountain"
+  ],
+  "npc_style_source": "Original-NPC-Styles/styles.json",
+  "npc_models": "original painted SD models with paint and hair-only variants"
+}

@@ -1,8 +1,11 @@
 #pragma once
+#include "Monitoring.h"
 class Renderer;
 class SceneGraph;
 namespace FirstLevel {
     void Initialize();
+    void DrawDecoration(Renderer& renderer,int model,float x,float y,float scale=1.f);
+    bool InForest();
     SceneGraph* GetSceneGraph();
     void Shutdown();
     void Update(float deltaTime);
@@ -11,4 +14,7 @@ namespace FirstLevel {
     void KeyUp(unsigned char key);
     void MouseButton(bool pressed,int x,int y,int width,int height);
     void ClearInput();
+    void SetSprinting(bool held);
+    bool DismissPanels();
+    Monitoring::Region MonitorRegion(bool active);
 }

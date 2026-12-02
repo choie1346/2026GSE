@@ -1,0 +1,23 @@
+{
+  "house_scale_in_game": 2.45,
+  "village_layout_scale": 2.5,
+  "assets": [
+    "house-red",
+    "house-teal",
+    "house-blue",
+    "house-plum",
+    "house-moss",
+    "house-sand",
+    "round-tree",
+    "pine",
+    "round-rock",
+    "angular-rock",
+    "stone-spire",
+    "shrub",
+    "grass-tuft",
+    "stone-path",
+    "grass-tile",
+    "dirt-tile",
+    "water-tile"
+  ]
+}

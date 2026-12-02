@@ -1,0 +1,154 @@
+[
+  {
+    "name": "mara",
+    "base": "elder",
+    "hair_style": 0,
+    "hair_min_z": 1.8,
+    "palette": -1,
+    "preserved_face_body_hash": "1194c58de35550945954e4d44b64b4f255032c5a316bbd279db488bb327afa5c"
+  },
+  {
+    "name": "toben",
+    "base": "villager",
+    "hair_style": 1,
+    "hair_min_z": 1.8,
+    "palette": 1,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "ilse",
+    "base": "villager",
+    "hair_style": 2,
+    "hair_min_z": 1.8,
+    "palette": 7,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "ren",
+    "base": "knight",
+    "hair_style": 0,
+    "hair_min_z": 1.8,
+    "palette": -1,
+    "preserved_face_body_hash": "515177d335d3590b4bb670e0dec48c46e940f5b5e03b7387de3d1401f2731bce"
+  },
+  {
+    "name": "nia",
+    "base": "villager",
+    "hair_style": 3,
+    "hair_min_z": 1.8,
+    "palette": 3,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "orin",
+    "base": "herbalist",
+    "hair_style": 0,
+    "hair_min_z": 1.8,
+    "palette": -1,
+    "preserved_face_body_hash": "9863bd004890f5a492be64a7cde31f8e5b9959fba85b2f209235a78c7e1db248"
+  },
+  {
+    "name": "sella",
+    "base": "villager",
+    "hair_style": 4,
+    "hair_min_z": 1.8,
+    "palette": 5,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "eda",
+    "base": "villager",
+    "hair_style": 2,
+    "hair_min_z": 1.8,
+    "palette": 0,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "don",
+    "base": "villager",
+    "hair_style": 1,
+    "hair_min_z": 1.8,
+    "palette": 6,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "juri",
+    "base": "villager",
+    "hair_style": 5,
+    "hair_min_z": 1.8,
+    "palette": 3,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "kade",
+    "base": "villager",
+    "hair_style": 3,
+    "hair_min_z": 1.8,
+    "palette": 1,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "mira",
+    "base": "villager",
+    "hair_style": 5,
+    "hair_min_z": 1.8,
+    "palette": 2,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "bora",
+    "base": "villager",
+    "hair_style": 4,
+    "hair_min_z": 1.8,
+    "palette": 4,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "yuna",
+    "base": "villager",
+    "hair_style": 2,
+    "hair_min_z": 1.8,
+    "palette": 3,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "hane",
+    "base": "knight",
+    "hair_style": 0,
+    "hair_min_z": 1.8,
+    "palette": -1,
+    "preserved_face_body_hash": "515177d335d3590b4bb670e0dec48c46e940f5b5e03b7387de3d1401f2731bce"
+  },
+  {
+    "name": "sori",
+    "base": "herbalist",
+    "hair_style": 3,
+    "hair_min_z": 1.8,
+    "palette": -1,
+    "preserved_face_body_hash": "9863bd004890f5a492be64a7cde31f8e5b9959fba85b2f209235a78c7e1db248"
+  },
+  {
+    "name": "iven",
+    "base": "villager",
+    "hair_style": 4,
+    "hair_min_z": 1.8,
+    "palette": 4,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  },
+  {
+    "name": "garan",
+    "base": "elder",
+    "hair_style": 0,
+    "hair_min_z": 1.8,
+    "palette": -1,
+    "preserved_face_body_hash": "1194c58de35550945954e4d44b64b4f255032c5a316bbd279db488bb327afa5c"
+  },
+  {
+    "name": "bram",
+    "base": "villager",
+    "hair_style": 0,
+    "hair_min_z": 1.8,
+    "palette": 0,
+    "preserved_face_body_hash": "1d1479b5327bc58d4391ea0de526803931987b5214db2c9cbf976b091829ef2c"
+  }
+]

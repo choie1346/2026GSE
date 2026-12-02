@@ -48,7 +48,7 @@ public:
     explicit Actor(std::string name="Actor", ActorPoint position={}) : name(std::move(name)), p(position) {}
     // Copying a detached prototype copies properties, never hierarchy or callbacks.
     Actor(const Actor& other) : name(other.name), p(other.p), visible(other.visible),
-        enabled(other.enabled), layer(other.layer), space(other.space), bounds(other.bounds),
+        enabled(other.enabled), layer(other.layer), space(other.space), drawOrder(other.drawOrder), bounds(other.bounds),
         clipRect(other.clipRect), hasBounds(other.hasBounds), hasClip(other.hasClip) {}
     Actor& operator=(const Actor&)=delete;
     virtual ~Actor() { ClearChildren(); }
@@ -57,6 +57,7 @@ public:
     bool visible=true, enabled=true;
     ActorLayer layer=ActorLayer::World;
     ActorSpace space=ActorSpace::Inherit;
+    int drawOrder=0; // Ground pass: terrain, floor decoration, then attack indicators.
     // Pixel offsets from the projected anchor; include shadows and animation extent.
     void SetBounds(ActorRect rect){bounds=rect;hasBounds=true;++boundsRevision;}
     void ClearBounds(){hasBounds=false;++boundsRevision;}

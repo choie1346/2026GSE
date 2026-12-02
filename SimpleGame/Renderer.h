@@ -26,6 +26,16 @@ public:
 	struct ModelVertex { float x, y, r, g, b, a; };
 	void DrawCachedModel(GLuint buffer, int vertexCount, float x, float y, float scale=1.f, float flash=0.f, int material=0);
 	void DrawFlame(float x, float y, float size);
+    // Real 3D meshes composited in the world's existing painter order.
+    void DrawCharacter(int kind,float x,float y,float scale=1.f,float yaw=0.f,float walk=0.f,float moving=0.f,float flash=0.f,bool studio=false,int variant=-1,int part=0);
+    void DrawHouse(float x,float y,float scale=2.45f,int style=0,float yaw=-.78539816f);
+    void DrawEnvironment(int asset,float x,float y,float scale=1.f,float yaw=-.78539816f);
+    void DrawEnvironmentGround(int asset,float x,float y,float scale=1.f,float yaw=-.78539816f);
+    void DrawVillager(int id,float x,float y,float scale,float yaw,float walk,float moving);
+    void DrawCreature(int species,float x,float y,float scale,float yaw,float walk,float moving,float flash=0);
+    ActorRect EnvironmentFootprint(int asset,float scale,float yaw) const;
+    ActorRect EnvironmentScreenBounds(int asset,float scale,float yaw) const;
+    static ActorPoint EnvironmentOffset(ActorPoint local,float scale,float yaw);
 	Renderer(int windowSizeX, int windowSizeY);
 	~Renderer();
 
@@ -41,15 +51,32 @@ public:
 	void SetMaterial(int material);
     float TextAdvance(wchar_t character);
 	void DrawShadow(float x, float y, float radius, float length);
-	void SetWorld(float cameraX, float cameraY, float time);
+	void SetZoom(float zoom){Flush("zoom_change");m_Zoom=zoom;}
+    void SetWorld(float cameraX, float cameraY, float time);
 	void SetWindowSize(int windowSizeX, int windowSizeY);
 	void DrawSolidRect(float x, float y, float z, float size, float r, float g, float b, float a);
 	void DrawSolidTriangle(float x1, float y1, float x2, float y2, float x3, float y3, float r, float g, float b, float a);
 	void DrawSolidQuad(float x1, float y1, float x2, float y2, float x3, float y3, float x4, float y4, float r, float g, float b, float a);
 	void DrawSolidEllipse(float x, float y, float radiusX, float radiusY, int segments, float r, float g, float b, float a);
-	void DrawText(float x, float y, const wchar_t* text, float r, float g, float b, float a);
+    void DrawGlow(float x,float y,float radius,float r,float g,float b,float strength=.2f);
+    void DrawLitEllipse(float x,float y,float rx,float ry,float r,float g,float b,float a);
+	void DrawText(float x, float y, const wchar_t* text, float r, float g, float b, float a, float scale=1.f);
 
 private:
+    struct CharacterMesh {
+        GLuint vao=0,vbo=0,ibo=0,paint=0,shadow[4]{};
+        int indices=0,groundIndices=0;
+        float shoulder=1.36f,hip=.80f;
+        float shadowYaw[4]{1000.f,1000.f,1000.f,1000.f};
+        float minX=0,minY=0,minZ=0,maxX=0,maxY=0,maxZ=0;
+    };
+    static constexpr int EnvironmentCount=44,NpcCount=19,CreatureCount=7;
+    static constexpr int ActorCount=5+EnvironmentCount+NpcCount+CreatureCount;
+    CharacterMesh m_Characters[ActorCount];
+    std::vector<GLuint> m_VillagerPaints;
+    GLuint m_CharacterShader=0,m_CharacterShadowFbo=0,m_CharacterShadowDepth=0,m_SceneDepth=0;
+    bool InitializeCharacters();
+    void DestroyCharacters();
     struct BatchVertex {float x,y,r,g,b,a,u,v;};
     struct Instance {float m00,m01,m10,m11,x,y,flash,pad;};
     struct StaticPart {GLuint buffer=0;int count=0,material=0;};
@@ -111,6 +138,9 @@ private:
 	GLuint m_PostProcessShader = 0;
 	GLuint m_SceneFramebuffer = 0;
 	GLuint m_SceneTexture = 0;
+    float m_Zoom=1.f;
+    float m_CameraX=0,m_CameraY=0;
+    bool m_Atmosphere=true;
     int m_RenderScale = 1;
 	void* m_TextFont = NULL;
     std::map<wchar_t, Glyph> m_TextGlyphs;

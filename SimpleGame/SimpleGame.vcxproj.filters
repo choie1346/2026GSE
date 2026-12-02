@@ -21,11 +21,8 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="ShaderResources.rc"><Filter>리소스 파일</Filter></None>
     <None Include="GenerateShaderSources.ps1"><Filter>리소스 파일</Filter></None>
-    <None Include="FirstLevel.md"><Filter>리소스 파일</Filter></None>
     <None Include="SceneGraph.md"><Filter>리소스 파일</Filter></None>
-    <None Include="Performance.md"><Filter>리소스 파일</Filter></None>
     <ClInclude Include="ShaderSources.generated.h"><Filter>헤더 파일</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -36,6 +33,7 @@
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="Actor.h" />
+    <ClInclude Include="Monitoring.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="Renderer.h">
@@ -52,6 +50,7 @@
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="RendererBatch.cpp" />
+    <ClCompile Include="Monitoring.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Renderer.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>

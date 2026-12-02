@@ -4,8 +4,10 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#include <cstdio>
 #include <vector>
 #include "Renderer.h"
+#include "OpenWorld.h"
 #include "ShaderSources.generated.h"
 
 void Renderer::PushClipState() {
@@ -48,6 +50,7 @@ Renderer::Renderer(int windowSizeX, int windowSizeY)
 
 Renderer::~Renderer()
 {
+    DestroyCharacters();
     Flush("shutdown");ClearStaticGeometry();
     for(auto& atlas:m_Atlases)glDeleteTextures(1,&atlas.texture);
     for(auto& frame:m_GpuFrames)if(frame.query[0])glDeleteQueries(6,frame.query);
@@ -94,6 +97,7 @@ void Renderer::Initialize(int windowSizeX, int windowSizeY)
     m_StaticCaching=Performance::Environment("SG_STATIC_CACHE","1")!="0";
     m_LogEveryFrame=Performance::Environment("SG_LOG_EVERY_FRAME","0")=="1";
     m_Postprocess=Performance::Environment("SG_POSTPROCESS","1")!="0";
+    m_Atmosphere=Performance::Environment("SG_ATMOSPHERE","1")!="0";
     m_Vsync=Performance::Environment("SG_VSYNC","1")=="0"?0:1;
 	SetWindowSize(windowSizeX, windowSizeY);
 
@@ -105,6 +109,7 @@ void Renderer::Initialize(int windowSizeX, int windowSizeY)
 	m_PostProcessShader = CompileShaders("./Shaders/PostProcess.vs", "./Shaders/PostProcess.fs");
 	CreateVertexBufferObjects();
 	CreateSceneTarget();
+    const bool charactersReady=InitializeCharacters();
     const char* required[] = {"u_Color","u_Origin","u_Time","u_Material","u_RenderScale","u_Model","u_ModelScale","u_Flame"};
     if(m_SolidRectShader) for(const char* name:required) {
         if(Uniform(m_SolidRectShader,name)<0) {
@@ -123,7 +128,7 @@ void Renderer::Initialize(int windowSizeX, int windowSizeY)
         glDeleteProgram(m_SolidRectShader);m_SolidRectShader=0;m_DrawShader=0;
     }
 
-	if (m_SolidRectShader > 0 && m_LakeShader > 0 && m_TextShader > 0 && m_PostProcessShader > 0 && m_SceneFramebuffer > 0 && m_VBORect > 0 && m_VBOTriangle > 0 && m_VBOFullscreen > 0)
+	if (charactersReady && m_SolidRectShader > 0 && m_LakeShader > 0 && m_TextShader > 0 && m_PostProcessShader > 0 && m_SceneFramebuffer > 0 && m_VBORect > 0 && m_VBOTriangle > 0 && m_VBOFullscreen > 0)
 	{
 		m_Initialized = true;
         Performance::Profiler::Get().Metadata({{"opengl_vendor",reinterpret_cast<const char*>(glGetString(GL_VENDOR))},
@@ -143,7 +148,8 @@ void Renderer::Initialize(int windowSizeX, int windowSizeY)
         if(reinterpret_cast<INT_PTR>(getSwap)>3)Performance::Profiler::Get().Gauge("present.vsync_interval",reinterpret_cast<GetSwapInterval>(getSwap)());
     }
     else {
-        MessageBoxW(nullptr,L"렌더링 초기화에 실패했습니다. 콘솔의 셰이더 오류를 확인해 주세요.",L"렌더링 오류",MB_OK|MB_ICONERROR);
+        if(Performance::Environment("SG_BENCHMARK_FRAMES","0")=="0")
+            MessageBoxW(nullptr,L"렌더링 초기화에 실패했습니다. 콘솔의 셰이더·Assets/Characters 오류를 확인해 주세요.",L"렌더링 오류",MB_OK|MB_ICONERROR);
     }
 }
 
@@ -218,12 +224,15 @@ void Renderer::SetMaterial(int material)
 void Renderer::SetWorld(float cameraX, float cameraY, float time)
 {
     Flush("world_change");
+    m_CameraX=cameraX;m_CameraY=cameraY;
     GLuint programs[] = {m_SolidRectShader, m_LakeShader};
     for (GLuint program : programs) if (program) {
         UseProgram(program);
-        glUniform2f(Uniform(program,"u_Origin"),cameraX-m_WindowSizeX*.5f,cameraY-m_WindowSizeY*.5f);
+        glUniform2f(Uniform(program,"u_Origin"),cameraX-m_WindowSizeX*.5f/m_Zoom,cameraY-m_WindowSizeY*.5f/m_Zoom);
         glUniform1f(Uniform(program,"u_Time"),time);
-        glUniform1f(Uniform(program,"u_RenderScale"),(float)m_RenderScale);
+        glUniform1f(Uniform(program,"u_RenderScale"),(float)m_RenderScale*m_Zoom);
+        auto lake=OpenWorld::VillageWorldPoint({27,24});
+        glUniform4f(Uniform(program,"u_Lake"),lake.x,lake.y,5.8f*OpenWorld::VillageScale,4.5f*OpenWorld::VillageScale);
     }
 }
 
@@ -232,7 +241,7 @@ void Renderer::DrawFlame(float x,float y,float size)
     Flush("flame_uniform");
     SetMaterial(7);UseProgram(m_DrawShader);
     glUniform4f(Uniform(m_DrawShader,"u_Flame"),
-        (x+m_WindowSizeX*.5f)*m_RenderScale,(y+m_WindowSizeY*.5f)*m_RenderScale,size*m_RenderScale,size*2*m_RenderScale);
+        (x*m_Zoom+m_WindowSizeX*.5f)*m_RenderScale,(y*m_Zoom+m_WindowSizeY*.5f)*m_RenderScale,size*m_RenderScale*m_Zoom,size*2*m_RenderScale*m_Zoom);
     DrawSolidQuad(x-size,y,x+size,y,x+size,y+size*2,x-size,y+size*2,1,1,1,1);
     SetMaterial(0);
 }
@@ -257,6 +266,9 @@ void Renderer::EndFrame(float timeSeconds)
 	glUniform1i(Uniform(m_PostProcessShader, "u_Scene"), 0);
 	glUniform1f(Uniform(m_PostProcessShader, "u_Time"), timeSeconds);
     glUniform1i(Uniform(m_PostProcessShader,"u_Enabled"),m_Postprocess?1:0);
+	glUniform1i(Uniform(m_PostProcessShader,"u_Atmosphere"),m_Atmosphere&&!OpenWorld::InMayorHouse()?1:0);
+	glUniform2f(Uniform(m_PostProcessShader,"u_Camera"),m_CameraX,m_CameraY);
+	glUniform2f(Uniform(m_PostProcessShader,"u_Viewport"),(float)m_WindowSizeX/m_Zoom,(float)m_WindowSizeY/m_Zoom);
 	glUniform2f(Uniform(m_PostProcessShader, "u_Resolution"), (float)m_WindowSizeX*m_RenderScale, (float)m_WindowSizeY*m_RenderScale);
 
 	int attribPosition = glGetAttribLocation(m_PostProcessShader, "a_Position");
@@ -342,8 +354,11 @@ void Renderer::CreateSceneTarget()
 	glGenTextures(1, &m_SceneTexture);
     GLint maxTextureSize=0;
     glGetIntegerv(GL_MAX_TEXTURE_SIZE,&maxTextureSize);
-    // Postprocessing already smooths edges; avoid four times the fragment work on large windows.
-    m_RenderScale=1;
+    // Native resolution plus edge antialiasing is the default, including maximized windows.
+    // Supersampling remains available explicitly for screenshots.
+    m_RenderScale=Performance::Environment("SG_QUALITY","standard")=="high"?2:1;
+    Performance::Profiler::Get().Gauge("render.resolution_scale",m_RenderScale);
+    if(m_WindowSizeX*m_RenderScale>unsigned(maxTextureSize)||m_WindowSizeY*m_RenderScale>unsigned(maxTextureSize))m_RenderScale=1;
 	glBindTexture(GL_TEXTURE_2D, m_SceneTexture);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -354,6 +369,9 @@ void Renderer::CreateSceneTarget()
 	glGenFramebuffers(1, &m_SceneFramebuffer);
 	glBindFramebuffer(GL_FRAMEBUFFER, m_SceneFramebuffer);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_SceneTexture, 0);
+    glGenRenderbuffers(1,&m_SceneDepth);glBindRenderbuffer(GL_RENDERBUFFER,m_SceneDepth);
+    glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,m_WindowSizeX*m_RenderScale,m_WindowSizeY*m_RenderScale);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,m_SceneDepth);
 	glDrawBuffer(GL_COLOR_ATTACHMENT0);
 
 	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
@@ -369,6 +387,7 @@ void Renderer::CreateSceneTarget()
 
 void Renderer::DestroySceneTarget()
 {
+    if(m_SceneDepth){glDeleteRenderbuffers(1,&m_SceneDepth);m_SceneDepth=0;}
 	if (m_SceneFramebuffer > 0)
 	{
 		glDeleteFramebuffers(1, &m_SceneFramebuffer);
@@ -465,7 +484,7 @@ bool Renderer::EnsureTextFont()
 		CLIP_DEFAULT_PRECIS,
 		ANTIALIASED_QUALITY,
 		DEFAULT_PITCH | FF_ROMAN,
-		L"Noto Serif KR");
+		L"Malgun Gothic");
 
 	if (font == NULL)
 	{
@@ -544,7 +563,7 @@ const Renderer::Glyph& Renderer::GetTextGlyph(wchar_t character)
 
 float Renderer::TextAdvance(wchar_t character)
 {
-    return GetTextGlyph(character).advance*.5f;
+    return GetTextGlyph(character).advance*.64f;
 }
 
 void Renderer::GetGLPosition(float x, float y, float *newX, float *newY)

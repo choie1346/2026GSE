@@ -45,7 +45,7 @@ void Renderer::Flush(const char* reason){
             glEnableVertexAttribArray(3);glVertexAttribPointer(3,2,GL_FLOAT,GL_FALSE,sizeof(BatchVertex),(void*)offsetof(BatchVertex,u));
         }else glBindVertexArray(m_BatchVao);
         UseProgram(m_BatchProgram);glUniform1i(Uniform(m_BatchProgram,"u_Model"),1);glUniform1i(Uniform(m_BatchProgram,"u_Instanced"),0);
-        glUniform2f(Uniform(m_BatchProgram,"u_ModelScale"),2.f/m_WindowSizeX,2.f/m_WindowSizeY);
+        glUniform2f(Uniform(m_BatchProgram,"u_ModelScale"),2.f*m_Zoom/m_WindowSizeX,2.f*m_Zoom/m_WindowSizeY);
         glUniform4f(Uniform(m_BatchProgram,"u_Trans"),0,0,0,1);glUniform4f(Uniform(m_BatchProgram,"u_Color"),1,1,1,1);
         glUniform1i(Uniform(m_BatchProgram,"u_Material"),m_BatchMaterial);glVertexAttrib1f(1,1);
         if(m_BatchProgram==m_LakeShader)glUniform1i(Uniform(m_BatchProgram,"u_GenericWater"),m_BatchMaterial==8);
@@ -67,7 +67,7 @@ void Renderer::Flush(const char* reason){
         glEnableVertexAttribArray(5);glVertexAttribPointer(5,4,GL_FLOAT,GL_FALSE,sizeof(Instance),(void*)offsetof(Instance,x));glVertexAttribDivisor(5,1);
         GLuint program=(m_InstanceMaterial==3||m_InstanceMaterial==8)?m_LakeShader:m_SolidRectShader;UseProgram(program);
         glUniform1i(Uniform(program,"u_Model"),1);glUniform1i(Uniform(program,"u_Instanced"),1);
-        glUniform2f(Uniform(program,"u_ModelScale"),2.f/m_WindowSizeX,2.f/m_WindowSizeY);
+        glUniform2f(Uniform(program,"u_ModelScale"),2.f*m_Zoom/m_WindowSizeX,2.f*m_Zoom/m_WindowSizeY);
         glUniform4f(Uniform(program,"u_Color"),1,1,1,1);glUniform1i(Uniform(program,"u_Material"),m_InstanceMaterial);glVertexAttrib1f(1,1);
         if(program==m_LakeShader)glUniform1i(Uniform(program,"u_GenericWater"),m_InstanceMaterial==8);
         glDrawArraysInstanced(GL_TRIANGLES,0,m_InstanceCount,int(m_Instances.size()));
@@ -82,13 +82,21 @@ void Renderer::DrawCachedModel(GLuint buffer,int vertexCount,float x,float y,flo
 void Renderer::DrawShadow(float x,float y,float radius,float length){
     ++m_DrawRequests;
     if(!m_ShadowMesh){
+        // Concentric alpha rings give a continuous penumbra while retaining instancing.
         std::vector<ModelVertex> vertices;const auto& points=Circle(64);
-        for(size_t i=0;i+1<points.size();++i)for(auto p:{ActorPoint{},points[i],points[i+1]})vertices.push_back({p.x,p.y,.035f,.05f,.065f,.38f});
+        const float radii[]={0,.35f,.65f,.85f,1.f,1.18f};
+        const float alpha[]={.36f,.30f,.20f,.10f,.025f,0};
+        auto vertex=[&](ActorPoint p,int ring){return ModelVertex{p.x*radii[ring],p.y*radii[ring],.035f,.05f,.065f,alpha[ring]};};
+        for(int ring=0;ring<5;++ring)for(int i=0;i<64;++i){
+            auto a=vertex(points[i],ring),b=vertex(points[i+1],ring),c=vertex(points[i+1],ring+1),d=vertex(points[i],ring+1);
+            for(auto v:{a,b,c,a,c,d})vertices.push_back(v);
+        }
         glGenBuffers(1,&m_ShadowMesh);glBindBuffer(GL_ARRAY_BUFFER,m_ShadowMesh);
-        glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(ModelVertex),vertices.data(),GL_STATIC_DRAW);m_UploadBytes+=vertices.size()*sizeof(ModelVertex);
+        glBufferData(GL_ARRAY_BUFFER,vertices.size()*sizeof(ModelVertex),vertices.data(),GL_STATIC_DRAW);
     }
-    float along=radius+length*.45f,across=radius*.38f+length*.06f;
-    QueueInstance(m_ShadowMesh,64*3,0,{along*.88f,across*.47f,-along*.47f,across*.88f,x+length*.35f,y-length*.18f,0,0});
+    float along=radius+length*.32f,across=radius*.38f+length*.06f;
+    QueueInstance(m_ShadowMesh,64*5*6,0,{along*.88f,across*.47f,-along*.47f,across*.88f,x+length*.24f,y-length*.13f,0,0});
+    QueueInstance(m_ShadowMesh,64*5*6,0,{radius*.7f,0,0,radius*.28f,x,y,0,0});
 }
 void Renderer::DrawSolidRect(float x,float y,float,float size,float r,float g,float b,float a){
     float half=size*.5f;DrawSolidQuad(x-half,y-half,x+half,y-half,x+half,y+half,x-half,y+half,r,g,b,a);
@@ -108,15 +116,37 @@ void Renderer::DrawSolidEllipse(float x,float y,float rx,float ry,int segments,f
         {x+points[i+1].x*rx,y+points[i+1].y*ry,r,g,b,a,0,0});
     if(!m_Batching)Flush("batching_disabled");
 }
-void Renderer::DrawText(float x,float y,const wchar_t* text,float r,float g,float b,float a){
+void Renderer::DrawGlow(float x,float y,float radius,float red,float green,float blue,float strength){
+    SetMaterial(0);
+    auto vertex=[&](int ring,float angle){float t=ring/8.f;
+        float alpha=strength*(std::exp(-t*t*5.f)-std::exp(-5.f));
+        return BatchVertex{x+std::cos(angle)*radius*t,y+std::sin(angle)*radius*t*.65f,red,green,blue,alpha,0,0};};
+    for(int ring=0;ring<8;++ring)for(int i=0;i<32;++i){float a=i*6.2831853f/32,b=(i+1)*6.2831853f/32;
+        auto p=vertex(ring,a),q=vertex(ring,b),u=vertex(ring+1,b),v=vertex(ring+1,a);QueueTriangle(p,q,u);QueueTriangle(p,u,v);}
+}
+void Renderer::DrawLitEllipse(float x,float y,float rx,float ry,float r,float g,float b,float a){
+    ++m_DrawRequests;
+    auto vertex=[&](float radius,float angle){
+        float nx=radius*std::cos(angle),ny=radius*std::sin(angle),nz=std::sqrt(std::max(0.f,1-radius*radius));
+        float light=.57f+.65f*std::max(0.f,-nx*.48f+ny*.55f+nz*.68f);
+        return BatchVertex{x+nx*rx,y+ny*ry,r*light,g*light,b*light,a,0,0};
+    };
+    for(int ring=0;ring<4;++ring)for(int i=0;i<24;++i){
+        float a=i*6.2831853f/24,b=(i+1)*6.2831853f/24;
+        auto p=vertex(ring/4.f,a),q=vertex(ring/4.f,b),u=vertex((ring+1)/4.f,b),v=vertex((ring+1)/4.f,a);
+        QueueTriangle(p,q,u);QueueTriangle(p,u,v);
+    }
+    if(!m_Batching)Flush("lit_ellipse");
+}
+void Renderer::DrawText(float x,float y,const wchar_t* text,float r,float g,float b,float a,float scale){
     PERF_SCOPE("text.layout_queue");if(!text||!EnsureTextFont())return;float start=x;
-    for(auto c=text;*c;++c){if(*c==L'\n'){x=start;y-=32;continue;}const auto& glyph=GetTextGlyph(*c);
-        if(glyph.texture){++m_DrawRequests;float left=x+glyph.left*.5f,bottom=y+(glyph.top-glyph.height)*.5f;
-            float right=left+glyph.width*.5f,top=bottom+glyph.height*.5f;
+    for(auto c=text;*c;++c){if(*c==L'\n'){x=start;y-=42*scale;continue;}const auto& glyph=GetTextGlyph(*c);
+        if(glyph.texture){++m_DrawRequests;float left=x+glyph.left*.64f*scale,bottom=y+(glyph.top-glyph.height)*.64f*scale;
+            float right=left+glyph.width*.64f*scale,top=bottom+glyph.height*.64f*scale;
             QueueTriangle({left,bottom,r,g,b,a,glyph.u0,glyph.v1},{right,bottom,r,g,b,a,glyph.u1,glyph.v1},{right,top,r,g,b,a,glyph.u1,glyph.v0},glyph.texture);
             QueueTriangle({left,bottom,r,g,b,a,glyph.u0,glyph.v1},{right,top,r,g,b,a,glyph.u1,glyph.v0},{left,top,r,g,b,a,glyph.u0,glyph.v0},glyph.texture);
             if(!m_Batching)Flush("batching_disabled");}
-        x+=glyph.advance*.5f;
+        x+=glyph.advance*.64f*scale;
     }
 }
 void Renderer::DrawStaticGeometry(const std::string& key,float x,float y,const std::function<void()>& build){

@@ -22,7 +22,7 @@
     <VCProjectVersion>15.0</VCProjectVersion>
     <ProjectGuid>{25179D6C-FA85-4619-8EDB-AC241382F6CA}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
-    <RootNamespace>SimpleGame</RootNamespace>
+    <RootNamespace>MoonlitOpenWorld</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
@@ -71,6 +71,7 @@
   </ImportGroup>
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
+    <TargetName>MoonlitOpenWorld</TargetName>
     <LocalDebuggerWorkingDirectory>$(ProjectDir)</LocalDebuggerWorkingDirectory>
   </PropertyGroup>
   <ItemDefinitionGroup>
@@ -165,17 +166,21 @@
     <Text Include="ReadMe.txt" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="ShaderResources.rc" />
     <None Include="GenerateShaderSources.ps1" />
-    <None Include="FirstLevel.md" />
     <None Include="SceneGraph.md" />
-    <None Include="Performance.md" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Actor.h" />
+    <ClInclude Include="OpenWorld.h" />
+    <ClInclude Include="ModelArt.inl" />
+    <ClInclude Include="Monitoring.h" />
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="Profiler.h" />
     <ClInclude Include="Renderer.h" />
+    <ClInclude Include="GameUI.h" />
+    <ClInclude Include="Story.h" />
+    <ClInclude Include="Combat.h" />
+    <ClInclude Include="VillageLayout.h" />
     <ClInclude Include="FirstLevel.h" />
     <ClInclude Include="ModelCache.h" />
     <ClInclude Include="ShaderSources.generated.h" />
@@ -184,8 +189,11 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="RendererBatch.cpp" />
+    <ClCompile Include="RendererCharacter.cpp" />
+    <ClCompile Include="Monitoring.cpp" />
     <ClCompile Include="Renderer.cpp" />
     <ClCompile Include="FirstLevel.cpp" />
+    <ClCompile Include="Story.cpp" />
     <ClCompile Include="ModelCache.cpp" />
     <ClCompile Include="SimpleGame.cpp" />
     <ClCompile Include="stdafx.cpp">
@@ -205,7 +213,7 @@
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Target Name="GenerateShaderSources" BeforeTargets="ClCompile"
-          Inputs="$(ProjectDir)GenerateShaderSources.ps1;$(ProjectDir)Shaders\SolidRect.vs;$(ProjectDir)Shaders\SolidRect.fs;$(ProjectDir)Shaders\Lake.fs;$(ProjectDir)Shaders\PostProcess.vs;$(ProjectDir)Shaders\PostProcess.fs;$(ProjectDir)Shaders\Text.fs"
+          Inputs="$(ProjectDir)GenerateShaderSources.ps1;$(ProjectDir)Shaders\SolidRect.vs;$(ProjectDir)Shaders\SolidRect.fs;$(ProjectDir)Shaders\Lake.fs;$(ProjectDir)Shaders\PostProcess.vs;$(ProjectDir)Shaders\PostProcess.fs;$(ProjectDir)Shaders\Text.fs;$(ProjectDir)Shaders\Character.vs;$(ProjectDir)Shaders\Character.fs"
           Outputs="$(ProjectDir)ShaderSources.generated.h">
     <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(ProjectDir)GenerateShaderSources.ps1&quot;" />
   </Target>
@@ -217,5 +225,17 @@
       <RuntimeLibrary Include="$(ProjectDir)Dependencies\$(Platform)\freeglut.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(RuntimeLibrary)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <CharacterAsset Include="$(ProjectDir)Assets\Characters\*.mch" />
+      <CharacterAsset Include="$(ProjectDir)Assets\Characters\*.vct" />
+    </ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Characters" />
+    <Copy SourceFiles="@(CharacterAsset)" DestinationFolder="$(TargetDir)Assets\Characters" SkipUnchangedFiles="true" />
+    <ItemGroup><EnvironmentAsset Include="$(ProjectDir)Assets\Environment\*.*" /></ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Environment" />
+    <Copy SourceFiles="@(EnvironmentAsset)" DestinationFolder="$(TargetDir)Assets\Environment" SkipUnchangedFiles="true" />
+    <ItemGroup><LivingActorAsset Include="$(ProjectDir)Assets\Actors\*.mch" /></ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Actors" />
+    <Copy SourceFiles="@(LivingActorAsset)" DestinationFolder="$(TargetDir)Assets\Actors" SkipUnchangedFiles="true" />
   </Target>
 </Project>

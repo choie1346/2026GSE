@@ -69,7 +69,10 @@ public:
     }
     void EndFrame(){
         if(!Enabled()){cpu.clear();counters.clear();return;}
-        auto begin=Clock::now();auto out=Stream();
+        auto begin=Clock::now();
+        // Skip JSON construction too, not just the file write, on unsampled frames.
+        if(SampleFrame()){
+        auto out=Stream();
         out<<"{\"schema_version\":1,\"event\":\"frame\",\"session_id\":"<<Quote(session)<<",\"frame_id\":"<<frame
             <<",\"scene\":"<<Quote(sceneName)<<",\"frame_interval_ms\":";
         if(frameMs>0)out<<frameMs;else out<<"null";
@@ -78,7 +81,8 @@ public:
             <<",\"over_120fps_budget\":"<<(frameMs>1000.0/120.0?"true":"false")<<",\"cpu_scopes\":{";
         bool first=true;for(auto& item:cpu){if(!first)out<<',';first=false;
             out<<Quote(item.first)<<":{\"total_ms\":"<<item.second.total<<",\"max_ms\":"<<item.second.max<<",\"calls\":"<<item.second.calls<<'}';}
-        out<<"},\"counters\":";Numbers(out,counters);out<<",\"gauges\":";Numbers(out,gauges);out<<'}';if(SampleFrame())Write(out.str());
+        out<<"},\"counters\":";Numbers(out,counters);out<<",\"gauges\":";Numbers(out,gauges);out<<'}';Write(out.str());
+        }
         cpu.clear();counters.clear();
         if(Milliseconds(begin-summaryStart)>=1000&&!samples.empty()){
             auto sorted=samples;std::sort(sorted.begin(),sorted.end());double total=0;for(double x:sorted)total+=x;
@@ -94,7 +98,7 @@ public:
     }
 private:
     int level=std::atoi(Environment("SG_PROFILE","1").c_str());
-    int frameStride=(std::max)(1,std::atoi(Environment("SG_PROFILE_FRAME_STRIDE","1").c_str()));
+    int frameStride=(std::max)(1,std::atoi(Environment("SG_PROFILE_FRAME_STRIDE","10").c_str()));
     size_t rotateBytes=size_t((std::max)(1,(std::min)(1024,std::atoi(Environment("SG_PROFILE_ROTATE_MB","16").c_str()))))*1024*1024;
     int keepFiles=(std::max)(1,(std::min)(16,std::atoi(Environment("SG_PROFILE_KEEP_FILES","4").c_str())));
     std::string path=Environment("SG_PROFILE_PATH","performance.jsonl");

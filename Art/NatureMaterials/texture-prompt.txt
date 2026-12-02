@@ -1,0 +1,1 @@
+Six equal square material scans in a 3 by 2 atlas. Top row grass, compacted earth, sandstone. Bottom row oak bark, dense leaves, shallow teal water. Orthographic, diffuse lighting, muted natural colors, no text or borders, individually repeating tiles.

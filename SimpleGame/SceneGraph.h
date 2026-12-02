@@ -39,6 +39,8 @@ public:
         {PERF_SCOPE("scene.sync_bounds");Sync(root,ActorSpace::World);}
         ActorRect viewport{-context.width*.5f,-context.height*.5f,context.width*.5f,context.height*.5f};
         {PERF_SCOPE("scene.cull_collect");Visit(root,nullptr,viewport,context,false);}
+        auto& ground=queues[static_cast<size_t>(ActorLayer::Ground)];
+        std::stable_sort(ground.begin(),ground.end(),[](const Entry& a,const Entry& b){return a.actor->drawOrder<b.actor->drawOrder;});
         auto& world=queues[static_cast<size_t>(ActorLayer::World)];
         {PERF_SCOPE("scene.depth_sort");std::stable_sort(world.begin(),world.end(),[](const Entry& a,const Entry& b){return a.depth<b.depth;});}
         auto& perf=Performance::Profiler::Get();

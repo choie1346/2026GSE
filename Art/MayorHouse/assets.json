@@ -1,0 +1,13 @@
+{
+  "assets": [
+    "mayor-house",
+    "mayor-room-floor",
+    "mayor-room-walls",
+    "mayor-desk",
+    "mayor-bookshelf",
+    "mayor-chair",
+    "mayor-fireplace",
+    "mayor-exit"
+  ],
+  "style": "original ceramic village; enterable civic manor"
+}
