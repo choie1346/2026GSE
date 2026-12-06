@@ -6,6 +6,7 @@ namespace FirstLevel {
     void Initialize();
     void DrawDecoration(Renderer& renderer,int model,float x,float y,float scale=1.f);
     bool InForest();
+    bool OnTitleScreen();
     SceneGraph* GetSceneGraph();
     void Shutdown();
     void Update(float deltaTime);

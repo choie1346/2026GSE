@@ -684,15 +684,14 @@ void SyncVillage(ActorPoint p,ActorPoint view,float animation,bool walking){
 }
 void VillageInteract(){interact();}
 bool InMayorHouse(){return inMayorHouse;}
-float manorViewWeight(ActorPoint world){float t=std::max(0.f,std::min(1.f,(22.f-dist(world,MayorDoor()))/12.f));return t*t*(3-2*t);}
 float ViewZoom(ActorPoint world){
     if(inMayorHouse)return std::min({1.03f,width/1550.f,height/960.f});
-    float manorZoom=.95f*std::min({1.f,width/1600.f,height/1000.f});return Zoom+(manorZoom-Zoom)*manorViewWeight(world);
+    return Zoom;
 }
 ActorPoint ViewCamera(ActorPoint world){
     if(inMayorHouse){auto p=iso(RoomOrigin);p.y+=100;return p;}
-    auto p=iso(world);p.y-=20;float weight=manorViewWeight(world);
-    if(auto* home=manor()){auto target=iso(home->WorldPosition());p.x+=(target.x-p.x)*.4f*weight;p.y+=245*weight;}return p;
+    // Follow the collision-resolved position only. Scenery proximity never pans or zooms.
+    auto p=iso(world);p.y-=20;return p;
 }
 ActorPoint MayorDoor(){auto p=mayorDoorLocal();return {p.x+VillageOffset,p.y};}
 ActorPoint MayorExit(){return roomPoint({2.6f,-3.82f});}
@@ -893,6 +892,7 @@ void down(unsigned char key,int,int) {
     PERF_SCOPE("input.key_down");
     if(key==27){if(FirstLevel::DismissPanels())return;glutLeaveMainLoop();return;}
     if(key>='A'&&key<='Z')key+=32;
+    if(FirstLevel::OnTitleScreen()){FirstLevel::KeyDown(key);return;}
     if(key=='v'){characterStudio=!characterStudio;FirstLevel::ClearInput();return;}
     if(characterStudio){if(key=='j')studioYaw-=.22f;if(key=='l')studioYaw+=.22f;if(key=='k')studioWalk=!studioWalk;if(key>='0'&&key<='5')studioKind=key-'1';return;}
     FirstLevel::KeyDown(key);

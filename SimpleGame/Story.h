@@ -6,22 +6,23 @@
 
 // Campaign rules and narrative state live outside the renderer and level geometry.
 namespace Story {
-enum Phase {Arrival,Herbs,Bell,Missing,Outfit,Echoes,Reeds,LakeSeal,Records,Watchers,TempleSeal,Council,Guardian,Decision,Finished};
+enum Phase {Arrival,Herbs,Bell,Missing,Footprints,Keepsake,Outfit,Echoes,Patrol,Reeds,LakeSeal,NameProof,Records,Oath,Watchers,SealCraft,TempleSeal,Council,Names,Guardian,Return,Decision,Finished};
 enum class Panel {None,Blacksmith,Herbalist,LakePuzzle,TemplePuzzle,EndingChoice,Ending,Journal};
-enum class Kind {Reed,LakeRune,Record,TempleRune,Altar};
-constexpr int Mara=0,Nia=4,Orin=5,Sella=6,Iven=16,Smith=18;
+enum class Kind {Reed,LakeRune,Record,TempleRune,Altar,Footprint,Ribbon,LakeMemory,OathLight,NameStone};
+constexpr int Mara=0,Ren=3,Nia=4,Orin=5,Sella=6,Iven=16,Smith=18,QuestCount=20;
 constexpr int FinalRole=6;
 struct Task {std::wstring text;int value=0,total=1;};
 struct Node {Kind kind;ActorPoint p;std::wstring name;bool taken=false;};
 struct Target {ActorPoint p;std::wstring name;float height=44;bool valid=false;};
 struct Campaign {
     int phase=Arrival,herbs=0,gold=40,echoKills=0,echoShards=0,watcherKills=0,ending=-1;
-    int pendingXp=0,puzzleStep=0,support=0;
+    int pendingXp=0,puzzleStep=0,support=0,patrolKills=0,oathStep=0,nameStep=0,journalPage=-1;
     unsigned testimonies=0;
     unsigned defeatedBosses=0;
     bool hintVisible=false;
     bool boughtWeapon=false,boughtPotion=false,bossDefeated=false;
     bool inventorySeen=false;
+    bool ribbonFound=false,smithReady=false,herbsReady=false,returnedToNia=false;
     Panel panel=Panel::None;
     std::array<int,3> wheels{{0,0,0}};
     std::array<ActorPoint,19> npc{};
@@ -46,6 +47,11 @@ struct Campaign {
     bool Choose(int choice);
     bool CanShare()const{return support>=3;}
     std::wstring Title()const;
+    int QuestNumber()const;
+    std::wstring Chapter()const;
+    std::wstring Description()const;
+    std::wstring Hint()const;
+    int Count(Kind kind)const;
     std::wstring Objective()const;
     std::vector<Task> Tasks()const;
     std::wstring Journal()const;
@@ -57,5 +63,6 @@ struct Campaign {
 Campaign& Get();
 ActorPoint HuntCenter(int role);
 const wchar_t* BossName(int role);
+const wchar_t* QuestTitle(int number);
 void SelfTest();
 }

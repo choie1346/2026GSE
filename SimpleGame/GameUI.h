@@ -14,6 +14,10 @@ inline Rect CloseButton(){return {370,220,36,30};}
 inline Rect StatButton(int row){return {292,90-row*96.f,88,40};}
 inline Rect InventorySlot(int slot){return {-134+(slot%4)*132.f,78-(slot/4)*118.f,112,102};}
 inline Rect UseButton(){return {268,-176,112,38};}
+inline Rect StartButton(){return {-455,-114,350,66};}
+inline Rect TitleHelpButton(){return {-455,-177,350,42};}
+inline Rect JournalPrev(){return {-380,-241,112,32};}
+inline Rect JournalNext(){return {-250,-241,112,32};}
 struct Canvas {
     Renderer& r;float s,x,y;
     void rect(float a,float b,float w,float h,Color c){r.DrawSolidQuad(x+a*s,y+b*s,x+(a+w)*s,y+b*s,x+(a+w)*s,y+(b+h)*s,x+a*s,y+(b+h)*s,c.r,c.g,c.b,c.a);}
@@ -21,13 +25,15 @@ struct Canvas {
     void ellipse(float a,float b,float rx,float ry,Color c){r.DrawSolidEllipse(x+a*s,y+b*s,rx*s,ry*s,32,c.r,c.g,c.b,c.a);}
     void diamond(float a,float b,float radius,Color c){tri(a-radius,b,a,b+radius,a+radius,b,c);tri(a-radius,b,a+radius,b,a,b-radius,c);}
     float textWidth(const std::wstring& str,float size){float w=0;for(auto ch:str)w+=r.TextAdvance(ch)*size;return w;}
+    static bool punctuation(wchar_t ch){return ch==L'.'||ch==L','||ch==L'!'||ch==L'?'||ch==L')';}
+    int lines(const std::wstring& str,float width,float size){int count=1;float used=0;for(auto ch:str){if(ch==L'\n'){++count;used=0;continue;}float advance=r.TextAdvance(ch)*size;if(used>0&&used+advance>width&&!punctuation(ch)){++count;used=0;}used+=advance;}return count;}
     void text(float a,float b,const std::wstring& str,float size=.6f,Color c=Pale){r.DrawText(x+a*s,y+b*s,str.c_str(),c.r,c.g,c.b,c.a,size*s);}
     void center(float a,float b,const std::wstring& str,float size=.6f,Color c=Pale){text(a-textWidth(str,size)*.5f,b,str,size,c);}
     void fit(float a,float b,float width,const std::wstring& str,float size=.6f,Color c=Pale){text(a,b,str,std::min(size,width/std::max(1.f,textWidth(str,1))),c);}
     void paragraph(float a,float b,float width,const std::wstring& str,float size=.55f,Color color=Pale){
         std::wstring wrapped;float used=0;
         for(auto ch:str){if(ch==L'\n'){wrapped+=ch;used=0;continue;}float advance=r.TextAdvance(ch)*size;
-            if(used+advance>width){wrapped+=L'\n';used=0;}wrapped+=ch;used+=advance;}
+            if(used+advance>width&&!punctuation(ch)){wrapped+=L'\n';used=0;}wrapped+=ch;used+=advance;}
         text(a,b,wrapped,size,color);
     }
     void plate(float a,float b,float w,float h,Color c){
@@ -118,20 +124,43 @@ inline void Quest(Renderer& r,int width,int height,const std::wstring& title,con
     c.fit(20,-65,350,objective,.59f);c.bar(20,-84,350,4,progress,{.70f,.65f,.41f,1});
     c.text(20,-111,area,.46f,Muted);c.diamond(369,-106,3,{.51f,.77f,.81f,1});
 }
-inline float CampaignHeight(Renderer& r,const Story::Campaign& story){Canvas measure{r,1,0,0};float result=102;for(auto& row:story.Tasks())result+=measure.textWidth(row.text,.56f)>310?64.f:42.f;return result;}
+inline float CampaignHeight(Renderer& r,const Story::Campaign& story){Canvas measure{r,1,0,0};float result=132;for(auto& row:story.Tasks())result+=std::max(40.f,measure.lines(row.text,280,.55f)*24.f+14.f);return result;}
 inline void CampaignQuest(Renderer& r,int width,int height,const Story::Campaign& story,const std::wstring& area){
     float s=Scale(width,height);auto rows=story.Tasks();float boxHeight=CampaignHeight(r,story);
     Canvas c{r,s,width*.5f-22*s-430*s,height*.5f-22*s};c.panel(0,-boxHeight,430,boxHeight);
-    c.diamond(23,-26,6,Gold);c.fit(42,-33,365,story.Title(),.66f,Gold);
-    c.text(22,-58,L"현재 목표",.42f,Muted);c.text(302,-58,L"J  여정 기록",.42f,Muted);
-    float y=-91;for(size_t i=0;i<rows.size();++i){auto& row=rows[i];bool done=row.value>=row.total;
+    c.text(22,-26,story.Chapter(),.41f,Muted);c.text(327,-26,std::to_wstring(story.QuestNumber())+L" / 20",.43f,Gold);
+    c.diamond(25,-49,5,Gold);c.fit(42,-58,365,story.Title(),.68f,Gold);
+    c.bar(22,-73,386,4,story.Progress(),{.40f,.69f,.65f,1});
+    float y=-106;for(size_t i=0;i<rows.size();++i){auto& row=rows[i];bool done=row.value>=row.total;
         c.rect(22,y-1,19,19,done?Color{.24f,.51f,.43f,1}:Color{.18f,.24f,.30f,1});
         if(done){c.tri(26,y+7,29,y+3,29,y+9,Pale);c.tri(29,y+3,29,y+9,38,y+14,Pale);}
-        c.paragraph(53,y,310,row.text,.56f,done?Muted:Pale);
-        if(row.total>1){c.text(351,y,std::to_wstring(row.value)+L"/"+std::to_wstring(row.total),.50f,Gold);c.bar(53,y-11,348,3,float(row.value)/row.total,{.36f,.70f,.65f,1});}
-        y-=c.textWidth(row.text,.56f)>310?64.f:42.f;
+        c.paragraph(53,y,280,row.text,.55f,done?Muted:Pale);
+        if(row.total>1){c.plate(345,y-4,62,25,{.13f,.24f,.29f,1});c.center(376,y+2,std::to_wstring(row.value)+L" / "+std::to_wstring(row.total),.47f,Gold);}
+        y-=std::max(40.f,c.lines(row.text,280,.55f)*24.f+14.f);
     }
-    c.rect(22,-boxHeight+34,386,1,{.28f,.34f,.39f,1});c.text(22,-boxHeight+13,area,.45f,Muted);
+    c.rect(22,-boxHeight+34,386,1,{.28f,.34f,.39f,1});c.fit(22,-boxHeight+13,285,area,.42f,Muted);c.text(327,-boxHeight+13,L"J  기록",.43f,Gold);
+}
+inline void TitleScreen(Renderer& r,int width,int height,float time,bool help){
+    float s=Scale(width,height);Canvas c{r,s,0,0};
+    c.rect(-width/s*.5f,-height/s*.5f,width/s,height/s,{.018f,.035f,.075f,.82f});
+    r.DrawGlow(310*s,110*s,310*s,.35f,.62f,.78f,.24f);
+    c.rect(-491,-246,3,482,{.60f,.69f,.65f,.54f});c.text(-455,241,L"MOONLIT VILLAGE",.47f,Gold);
+    c.text(-460,148,L"달빛마을",1.75f,Pale);c.text(-452,99,L"종에 지워진 이름들",.75f,Gold);
+    c.rect(-453,76,350,1,{.60f,.69f,.65f,.54f});
+    c.paragraph(-453,35,380,L"꽃은 지지 않고, 별빛은 잠들지 않는다.\n종이 울린 밤, 누군가의 이름이 사라졌다.",.56f,Pale);
+    auto start=StartButton();c.plate(start.x,start.y,start.w,start.h,{.76f,.65f,.40f,1});c.plate(start.x+2,start.y+2,start.w-4,start.h-4,{.15f,.26f,.30f,1});
+    c.center(start.x+start.w*.5f,start.y+23,L"게임 시작",.83f);c.button(TitleHelpButton(),help?L"조작 안내 닫기":L"조작 안내");
+    c.text(-452,-217,L"ENTER  게임 시작     ESC  종료",.43f,Muted);
+    if(help){c.panel(66,-252,456,490);c.text(93,188,L"여행자의 안내",.87f,Gold);
+        const wchar_t* keys[]={L"W A S D",L"SHIFT",L"E",L"SPACE / 클릭",L"Q",L"C / I / J"};
+        const wchar_t* desc[]={L"이동",L"달리기",L"대화 · 조사 · 집 출입",L"공격",L"회복약",L"능력치 · 소지품 · 기록"};
+        for(int i=0;i<6;++i){float y=128-i*42.f;c.text(94,y,keys[i],.49f,Gold);c.text(262,y,desc[i],.47f);}
+        c.paragraph(94,-161,390,L"노란 표시를 따라 촌장님 집으로 가세요.\n무기는 대장장이, 회복약은 약초꾼에게 구입합니다.",.49f,Muted);
+    }else{
+        c.moon(300,147,72);for(int i=0;i<17;++i){float a=i*2.39996f;c.diamond(300+std::cos(a)*185,75+std::sin(a)*208,1.5f+std::sin(time*.6f+i)*.6f,{.60f,.76f,.82f,.70f});}
+        r.DrawShadow(300*s,-208*s,60*s,80*s);r.DrawCharacter(0,300*s,-208*s,3.7f*s,-.12f,0,0,0,true);
+        c.center(300,-258,L"기억을 되찾고, 평화의 대가를 선택하세요.",.46f,Muted);
+    }
 }
 inline void Toast(Renderer& r,int width,int height,const std::wstring& message){
     const float s=Scale(width,height);Canvas c{r,s,0,-height*.5f+136*s};
@@ -147,18 +176,18 @@ inline void Prompt(Renderer& r,int width,int height,const std::wstring& message)
     c.panel(-w*.5f,-13,w,40);c.key(-w*.5f+10,-3,25,L"E");c.text(-w*.5f+46,0,message,.52f,Gold);
 }
 struct MarkerPosition {ActorPoint p;bool edge;};
-inline MarkerPosition PlaceMarker(int width,int height,ActorPoint anchor){
+inline MarkerPosition PlaceMarker(int width,int height,ActorPoint anchor,float panelHeight=305){
     const float s=Scale(width,height),right=width*.5f-42*s,top=height*.5f-44*s,bottom=-height*.5f+240*s;
     float factor=std::max(1.f,std::max(std::abs(anchor.x)/std::max(1.f,right),anchor.y>=0?anchor.y/std::max(1.f,top):anchor.y/std::min(-1.f,bottom)));
     ActorPoint p{anchor.x/factor,anchor.y/factor};
-    const float belowHud=height*.5f-305*s;
+    const float belowHud=height*.5f-std::max(185.f,panelHeight)*s;
     // Keep an indicator beside a HUD panel instead of dragging it far below its target.
     if(p.y>belowHud){float beside=std::max(-width*.5f+412*s,std::min(width*.5f-492*s,p.x));
         if(std::abs(beside-p.x)<p.y-belowHud)p.x=beside;else p.y=belowHud;}
     return {p,std::hypot(p.x-anchor.x,p.y-anchor.y)>.1f};
 }
 inline void QuestMarker(Renderer& r,int width,int height,ActorPoint anchor,float time,const std::wstring& name){
-    const float s=Scale(width,height);auto placed=PlaceMarker(width,height,anchor);
+    const float s=Scale(width,height);auto placed=PlaceMarker(width,height,anchor,CampaignHeight(r,Story::Get())+28);
     Canvas c{r,s,placed.p.x,placed.p.y};
     r.DrawGlow(c.x,c.y,48*s,1,.79f,.27f,.15f+.025f*std::sin(time*2));
     c.tri(-23,0,0,33,23,0,Ink);c.tri(-23,0,23,0,0,-33,Ink);
@@ -321,9 +350,21 @@ inline void CampaignPanel(Renderer& r,int width,int height,const Story::Campaign
         c.button(ContinueButton(),L"ENTER  계속 탐험");
         c.text(-382,-229,L"기억의 제단에서 결말을 다시 볼 수 있습니다.",.45f,Muted);return;
     }
-    WindowHeader(c,L"여정 기록",L"달빛마을 · 종에 지워진 이름들");
-    if(story.phase<Story::Missing)c.paragraph(-370,151,740,L"안개와 호수에 둘러싸인 달빛마을.\n마라 촌장이 저녁 종을 울릴 준비를 부탁했다.\n\n"+story.Title()+L"\n"+story.Objective(),.62f);
-    else c.paragraph(-370,151,740,story.Journal(),.56f);
-    c.text(-382,-243,L"J / ESC  닫기",.46f,Muted);
+    WindowHeader(c,L"여정 기록",story.Chapter());
+    int page=story.journalPage<0?(story.QuestNumber()-1)/5:story.journalPage;page=std::max(0,std::min(3,page));
+    c.text(-380,168,L"퀘스트  "+std::to_wstring(page*5+1)+L"–"+std::to_wstring(page*5+5)+L" / 20",.47f,Gold);
+    for(int row=0;row<5;++row){int number=page*5+row+1;float y=111-row*63.f;bool current=number==story.QuestNumber(),done=number<story.QuestNumber()||story.phase==Story::Finished;
+        c.plate(-382,y-14,266,54,current?Color{.16f,.28f,.31f,1}:Color{.07f,.10f,.16f,1});
+        c.text(-369,y+11,(number<10?L"0":L"")+std::to_wstring(number),.48f,done?Color{.44f,.77f,.61f,1}:Gold);
+        c.fit(-334,y+11,205,Story::QuestTitle(number),.52f,current?Pale:Muted);
+        c.text(-334,y-7,current?L"진행 중":done?L"완료":L"다음 이야기",.40f,done?Color{.44f,.77f,.61f,1}:Muted);
+    }
+    c.button(JournalPrev(),L"[  이전",page>0);c.button(JournalNext(),L"]  다음",page<3);
+    c.panel(-96,-205,482,389);c.fit(-75,150,440,story.Title(),.73f,Gold);
+    c.paragraph(-75,117,436,story.Description(),.51f,Muted);c.rect(-75,61,436,1,{.28f,.34f,.39f,1});
+    float y=27;for(auto& task:story.Tasks()){bool done=task.value>=task.total;c.diamond(-65,y+7,4,done?Color{.44f,.77f,.61f,1}:Gold);
+        c.paragraph(-50,y,333,task.text,.50f,done?Muted:Pale);if(task.total>1)c.text(301,y,std::to_wstring(task.value)+L"/"+std::to_wstring(task.total),.46f,Gold);
+        y-=std::max(37.f,c.lines(task.text,333,.50f)*22.f+12.f);}
+    c.paragraph(-75,-147,436,story.Hint(),.49f,Muted);c.text(-75,-239,L"J / ESC  닫기     [ / ]  목록 페이지",.42f,Muted);
 }
 }
