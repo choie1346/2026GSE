@@ -55,7 +55,7 @@ bool Campaign::Talk(int id){
         return true;
     }
     if(id==Nia&&phase==Return){returnedToNia=true;message=L"니아: 돌아왔구나. 이번에는 아무도 혼자 사라지지 않았으면 좋겠어.\n기억의 분수에 돌아온 이름들을 놓고 마을의 미래를 결정하세요.";return true;}
-    if(id==Smith){panel=Panel::Blacksmith;panelMessage=L"검은 이곳에서만 구입할 수 있습니다. 구매 즉시 장착됩니다.";return true;}
+    if(id==Smith){panel=Panel::Blacksmith;panelMessage=SupplyReserve(true)>0?L"여행 준비 중에는 회복약 값 8 G가 남아야 검을 구입할 수 있습니다. 수련검은 20 G입니다.":L"검은 이곳에서만 구입할 수 있습니다. 구매 즉시 장착됩니다.";return true;}
     if(phase>=Council&&phase<Finished){
         unsigned bit=id==Mara?1:id==Iven?2:id==Nia?4:id==Orin?8:id==Sella?16:0;
         if(bit){
@@ -73,7 +73,7 @@ bool Campaign::Talk(int id){
             return true;
         }
     }
-    if(id==Orin){panel=Panel::Herbalist;panelMessage=L"직접 달인 회복약입니다. 한 병으로 체력 50을 회복합니다.";return true;}
+    if(id==Orin){panel=Panel::Herbalist;panelMessage=SupplyReserve(false)>0?L"여행 준비 중에는 수련검 값 20 G를 남겨 주세요. 회복약 한 병은 8 G입니다.":L"직접 달인 회복약입니다. 한 병으로 체력 50을 회복합니다.";return true;}
     if(phase==Finished){
         const wchar_t* aftermath[]={L"종이 멎으니 계절의 바람이 불어오는군. 잊었던 사람들을 함께 기억하세.",L"올해도 평온하네. 자네는… 우리 마을에 처음 오는 여행자인가?",L"밤하늘의 빛들이 돌아갔어. 지워진 역사를 다시 적고 있네.",L"소중한 기억을 조금 잃었지만, 누구도 혼자 사라지지 않았네. 내일도 함께하세."};
         message=aftermath[ending];return true;
@@ -86,6 +86,11 @@ void Campaign::Purchased(bool weapon){
     if(weapon)boughtWeapon=true;else boughtPotion=true;
     if(phase==Outfit&&boughtWeapon&&boughtPotion)Advance(Echoes,L"준비를 마쳤습니다. 잔향의 숲 표지판을 따라가세요.\n숲의 잔향 3마리를 물리치고 기억 조각 3개를 주우세요.",0,15);
 }
+int Campaign::SupplyReserve(bool buyingWeapon)const{
+    if(phase>Outfit)return 0;
+    return buyingWeapon?(!boughtPotion?8:0):(!boughtWeapon?20:0);
+}
+bool Campaign::CanAffordSupply(bool buyingWeapon,int cost)const{return cost>=0&&gold>=cost+SupplyReserve(buyingWeapon);}
 void Campaign::Kill(int role){
     if(phase==Patrol&&role==0){patrolKills=std::min(4,patrolKills+1);if(patrolKills==4)message=L"숲길의 몬스터 네 마리를 물리쳤습니다. 경비병 렌에게 돌아가세요.";}
     if(phase==Echoes&&role==1){echoKills=std::min(3,echoKills+1);if(echoKills==3&&echoShards>=3)Advance(Patrol,L"기억 속 목소리: 엘리안… 호수…\n호숫길을 막은 일반 몬스터 4마리를 처치하고 렌에게 보고하세요.",24,30);}

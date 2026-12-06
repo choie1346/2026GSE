@@ -11,6 +11,7 @@ enum class Panel {None,Blacksmith,Herbalist,LakePuzzle,TemplePuzzle,EndingChoice
 enum class Kind {Reed,LakeRune,Record,TempleRune,Altar,Footprint,Ribbon,LakeMemory,OathLight,NameStone};
 constexpr int Mara=0,Ren=3,Nia=4,Orin=5,Sella=6,Iven=16,Smith=18,QuestCount=20;
 constexpr int FinalRole=6;
+constexpr float DialogueDuration=6.f;
 struct Task {std::wstring text;int value=0,total=1;};
 struct Node {Kind kind;ActorPoint p;std::wstring name;bool taken=false;};
 struct Target {ActorPoint p;std::wstring name;float height=44;bool valid=false;};
@@ -35,6 +36,8 @@ struct Campaign {
     bool Talk(int person);
     void RingBell();
     void Purchased(bool weapon);
+    int SupplyReserve(bool buyingWeapon)const;
+    bool CanAffordSupply(bool buyingWeapon,int cost)const;
     void Kill(int role);
     void Shard();
     bool EnemyActive(int role)const;

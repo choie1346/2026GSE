@@ -154,7 +154,7 @@ void flood(State& s,int source){
         for(auto d:{std::pair<int,int>{1,0},{-1,0},{0,1},{0,-1}}){int nx=x+d.first,ny=y+d.second;
             if(open(s,nx,ny)&&s.flow[index(nx,ny)]<0){s.flow[index(nx,ny)]=s.flow[id]+1;q.push(index(nx,ny));}}}
 }
-void say(State& s,const std::wstring& text){s.notice=text;s.noticeTimer=6;}
+void say(State& s,const std::wstring& text){s.notice=text;s.noticeTimer=Story::DialogueDuration;}
 void checkComplete(State& s){
     s.complete=Story::Get().phase==Story::Finished;
 }
@@ -164,6 +164,7 @@ void campaignIntegrationTest(State& s);
 void combatSelfTest(State& s);
 void cameraSelfTest(State& s);
 void titleSelfTest(State& s);
+void suppliesAndDialogueSelfTest(State& s);
 void updateHazards(State& s,float dt);
 void scheduleAttack(State& s,Enemy& e);
 bool enemyActive(const Enemy& e){return Story::Get().EnemyActive(e.role)&&(!e.summoned||Story::Get().EnemyActive(e.ownerRole));}
@@ -251,7 +252,7 @@ void restart(State& s){
 }
 void startAdventure(State& s){
     s.titleScreen=s.titleHelp=false;FirstLevel::ClearInput();OpenWorld::SetVillagePaused(false);
-    say(s,L"달빛마을에 도착했습니다. 노란 표시를 따라 촌장님 집으로 가세요.\nE 집 출입·대화  ·  J 여정 기록");s.noticeTimer=10;
+    say(s,L"달빛마을에 도착했습니다. 노란 표시를 따라 촌장님 집으로 가세요.\nE 집 출입·대화  ·  J 여정 기록");
 }
 void addXp(State& s,int amount){
     s.totalXp+=amount;
@@ -319,6 +320,7 @@ void buy(State& s,int row){
     int cost=smith?(row?70:20):(row?20:8);
     if(smith&&s.weapon>=row+1){story.panelMessage=L"이미 같거나 더 좋은 무기를 장착 중입니다.";return;}
     if(story.gold<cost){story.panelMessage=L"골드가 부족합니다. 기억 조각을 팔거나 숲의 적을 물리쳐 보세요.";return;}
+    if(!story.CanAffordSupply(smith,cost)){story.panelMessage=smith?L"회복약 구입비 8 G를 남겨야 합니다. 수련검을 먼저 구입하거나 골드를 더 모아 주세요.":L"수련검 구입비 20 G를 남겨야 합니다. 회복약 한 병을 구입하거나 골드를 더 모아 주세요.";return;}
     story.gold-=cost;
     if(smith){s.weapon=row+1;story.panelMessage=row?L"달빛강철검을 장착했습니다. 공격력 +10":L"수련검을 장착했습니다. 공격력 +5";}
     else {s.potions+=row?3:1;story.panelMessage=L"회복약을 구매했습니다. 현재 "+std::to_wstring(s.potions)+L"병";}
@@ -473,7 +475,7 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
                 require(std::abs(marker.p.x)<w*.5f&&std::abs(marker.p.y)<h*.5f);}
         }
         std::cout<<"PANELS_INPUT_SELFTEST PASS: stat allocation/empty points, potion use/clamp/empty, selection, close, click blocking, marker bounds at three sizes\n";
-        cameraSelfTest(s);titleSelfTest(s);
+        cameraSelfTest(s);titleSelfTest(s);suppliesAndDialogueSelfTest(s);
         std::cout<<"OPEN_WORLD_SELFTEST PASS: 12 seeds, continuous round trips, expanded forest roads and village districts, boundary collision, spawn clearance, persistent inventory"<<std::endl;
         restart(s);
     }
@@ -537,6 +539,10 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
     if(scene=="oath"){Story::Get().phase=Story::Oath;game->player=Story::Get().nodes[15].p;}
     if(scene=="names"){Story::Get().phase=Story::Names;game->player=Story::Get().nodes[18].p;}
     if(scene=="quest-log"){Story::Get().phase=Story::Names;Story::Get().panel=Story::Panel::Journal;}
+    if(scene=="shop-reserve"||scene=="shop-budget-ready"){
+        auto& story=Story::Get();story.phase=Story::Outfit;story.gold=scene=="shop-reserve"?72:78;
+        game->player=story.npc[Story::Smith];story.Talk(Story::Smith);
+    }
     if(scene=="echoes"){Story::Get().phase=Story::Echoes;auto center=Story::HuntCenter(1);game->player={center.x-3,center.y};game->weapon=1;}
     if(!scene.empty()&&scene!="village")game->noticeTimer=0;
     game->titleScreen=scene=="start-screen"||scene=="title-help"||(Performance::Environment("SG_BENCHMARK_FRAMES","0")=="0"&&Performance::Environment("SG_CHARACTER_STUDIO","0")!="1");
@@ -661,6 +667,33 @@ void titleSelfTest(State& s){
     std::cout<<"TITLE_INPUT_SELFTEST PASS: world frozen before start, blocked game keys, help/escape, start click at three resolutions, Enter, no click-through attack\n";
     restart(s);
 }
+void suppliesAndDialogueSelfTest(State& s){
+    auto require=[](bool ok){if(!ok)throw std::runtime_error("Supplies or dialogue regression");};
+    restart(s);auto& story=Story::Get();
+    say(s,L"시간이 지나면 사라지는 대화");s.statsOpen=true;Update(Story::DialogueDuration-.1f);require(s.noticeTimer>0);
+    Update(.2f);require(s.noticeTimer==0&&s.statsOpen);s.statsOpen=false;
+    story.panel=Story::Panel::Blacksmith;story.message=L"상점이 열려 있어도 만료되는 대화";Update(.01f);require(s.noticeTimer==Story::DialogueDuration);
+    Update(Story::DialogueDuration+.1f);require(s.noticeTimer==0&&story.panel==Story::Panel::Blacksmith);
+    story.message=L"새 대화";Update(.01f);require(s.noticeTimer==Story::DialogueDuration);DismissPanels();
+    auto key=[](unsigned char k){KeyDown(k);KeyUp(k);};
+    for(auto size:{Point{960,640},Point{1600,1000},Point{2880,1659}}){int w=int(size.x),h=int(size.y);float ui=GameUI::Scale(w,h);
+        auto click=[&](GameUI::Rect a){int x=int(w*.5f+(a.x+a.w*.5f)*ui),y=int(h*.5f-(a.y+a.h*.5f)*ui);MouseButton(true,x,y,w,h);MouseButton(false,x,y,w,h);};
+        auto setup=[&](int gold,Story::Panel panel){story.phase=Story::Outfit;story.gold=gold;story.boughtWeapon=story.boughtPotion=false;story.panel=panel;story.message.clear();s.weapon=s.potions=0;};
+        for(int wallet:{70,72,77}){setup(wallet,Story::Panel::Blacksmith);require(!story.CanAffordSupply(true,70));
+            click(GameUI::ShopBuyButton(1));require(story.gold==wallet&&s.weapon==0&&!story.boughtWeapon);
+            key('2');require(story.gold==wallet&&s.weapon==0&&!story.boughtWeapon&&story.panelMessage.find(L"8 G")!=std::wstring::npos);}
+        setup(78,Story::Panel::Blacksmith);require(story.CanAffordSupply(true,70));click(GameUI::ShopBuyButton(1));require(story.gold==8&&s.weapon==2&&story.phase==Story::Outfit);
+        story.panel=Story::Panel::Herbalist;click(GameUI::ShopBuyButton(0));require(story.gold==0&&s.potions==1&&story.phase==Story::Echoes);
+        setup(39,Story::Panel::Herbalist);key('2');require(story.gold==39&&s.potions==0&&!story.boughtPotion);
+        story.gold=40;click(GameUI::ShopBuyButton(1));require(story.gold==20&&s.potions==3);story.panel=Story::Panel::Blacksmith;key('1');require(story.gold==0&&s.weapon==1&&story.phase==Story::Echoes);
+        setup(28,Story::Panel::Herbalist);key('1');require(story.gold==20&&s.potions==1);story.panel=Story::Panel::Blacksmith;click(GameUI::ShopBuyButton(0));require(story.gold==0&&story.phase==Story::Echoes);
+        setup(72,Story::Panel::Blacksmith);story.phase=Story::Arrival;key('2');require(story.gold==72&&s.weapon==0);
+        story.phase=Story::Echoes;story.boughtWeapon=story.boughtPotion=true;s.weapon=1;story.gold=70;key('2');require(story.gold==0&&s.weapon==2);
+        DismissPanels();
+    }
+    std::cout<<"SUPPLIES_DIALOGUE_SELFTEST PASS: six-second expiry during paused UI, fresh dialogue reset, 70/72/77 gold protected, 78-gold sword/potion completion, potion-first reserve, keyboard/mouse at three resolutions, normal later upgrades\n";
+    restart(s);
+}
 void campaignIntegrationTest(State& s){
     int checks=0;auto require=[&](bool ok){++checks;if(!ok){std::cerr<<"Campaign integration check "<<checks<<" failed\n";throw std::runtime_error("Campaign integration regression");}};
     auto key=[](unsigned char k){KeyDown(k);KeyUp(k);};
@@ -723,7 +756,6 @@ void simulate(float dt){
     PERF_SCOPE("gameplay.player_rules");
     if(!game)return;State& s=*game;s.time+=dt;
     if(s.titleScreen||s.statsOpen||s.inventoryOpen||Story::Get().panel!=Story::Panel::None){s.moving=false;return;}
-    s.noticeTimer-=dt;
     s.attackCooldown=std::max(0.f,s.attackCooldown-dt);s.slash=std::max(0.f,s.slash-dt);s.invulnerable=std::max(0.f,s.invulnerable-dt);
     for(auto it=s.floating.begin();it!=s.floating.end();)if(it->life<=0)it=s.floating.erase(it);else ++it;
     if(s.dead){s.moving=false;return;}
@@ -1084,9 +1116,9 @@ Monitoring::Region MonitorRegion(bool active){
 }
 bool InForest(){return game&&game->player.x>=0;}
 bool OnTitleScreen(){return game&&game->titleScreen;}
-void Update(float dt){if(game){if(game->titleScreen){game->time+=dt;game->moving=false;OpenWorld::SetVillagePaused(true);return;}OpenWorld::SetVillagePaused(game->statsOpen||game->inventoryOpen||game->dead||Story::Get().panel!=Story::Panel::None);game->scene.Update(dt);auto& story=Story::Get();
+void Update(float dt){if(game){game->noticeTimer=std::max(0.f,game->noticeTimer-dt);if(game->titleScreen){game->time+=dt;game->moving=false;OpenWorld::SetVillagePaused(true);return;}OpenWorld::SetVillagePaused(game->statsOpen||game->inventoryOpen||game->dead||Story::Get().panel!=Story::Panel::None);game->scene.Update(dt);auto& story=Story::Get();
     if(story.pendingXp){int reward=story.pendingXp;story.pendingXp=0;addXp(*game,reward);}
-    if(!story.message.empty()){say(*game,story.message);game->noticeTimer=14;story.message.clear();}
+    if(!story.message.empty()){say(*game,story.message);story.message.clear();}
     Point camera=OpenWorld::ViewCamera(game->player);OpenWorld::SyncVillage(game->player,camera,game->walk,game->moving);}}
 void Draw(Renderer& r,int width,int height){
     if(!game)return;State& s=*game;Point camera=OpenWorld::ViewCamera(s.playerActor.WorldPosition());float zoom=OpenWorld::ViewZoom(s.player);

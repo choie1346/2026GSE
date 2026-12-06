@@ -91,7 +91,7 @@ void diamond(V p,float w,float h,C c) {
 }
 bool visible(V p,float margin=150) { V s=screen(p); return std::abs(s.x)<width/2+margin && std::abs(s.y)<height/2+margin; }
 void text(float x,float y,const std::wstring& s,C c={.92f,.94f,.89f,1}) { renderer->DrawText(x,y,s.c_str(),c.r,c.g,c.b,c.a); }
-void say(const std::wstring& s) { message=s; messageTime=10; }
+void say(const std::wstring& s) { message=s; messageTime=Story::DialogueDuration; }
 bool lake(V p) { return std::pow((p.x-Lake.x)/5.8f,2)+std::pow((p.y-Lake.y)/4.5f,2)<1; }
 bool ruin(V p) { return dist(p,Ruin)<3.5f; }
 struct Curve { V a,b,c,d; };
@@ -384,7 +384,7 @@ void interact() {
     else if(stage==2&&dist(player,OpenWorld::ExpandVillage(Bell))<1.2f) {Story::Get().RingBell();}
     else if(n>=0) {
         Person& p=people[n];
-        p.talkingUntil=timeNow+5;
+        p.talkingUntil=timeNow+Story::DialogueDuration;
         if(Story::Get().Talk(n))return;
         int line=stage>=3?2:(stage==0?0:1);
         if(p.talks++%2&&stage<3) line=1-line;
@@ -880,7 +880,7 @@ void monitorGame() {
 }
 void idle() {
     {PERF_SCOPE("gameplay.update");
-        float now=glutGet(GLUT_ELAPSED_TIME)*.001f,dt=std::min(.04f,now-lastTime);lastTime=now;timeNow+=dt;messageTime-=dt;
+        float now=glutGet(GLUT_ELAPSED_TIME)*.001f,dt=std::min(.04f,now-lastTime);lastTime=now;timeNow+=dt;messageTime=std::max(0.f,messageTime-dt);
         if(benchmarkFrames==0){bool focused=GetForegroundWindow()==WindowFromDC(wglGetCurrentDC());
             if(!focused)FirstLevel::ClearInput();FirstLevel::SetSprinting(focused&&(GetAsyncKeyState(VK_SHIFT)&0x8000)!=0);}
         if(!characterStudio)FirstLevel::Update(dt);firstLevelActive=FirstLevel::InForest();
