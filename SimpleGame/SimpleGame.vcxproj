@@ -237,5 +237,8 @@
     <ItemGroup><LivingActorAsset Include="$(ProjectDir)Assets\Actors\*.mch" /></ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\Actors" />
     <Copy SourceFiles="@(LivingActorAsset)" DestinationFolder="$(TargetDir)Assets\Actors" SkipUnchangedFiles="true" />
+    <ItemGroup><MenuArtwork Include="$(ProjectDir)..\Art\Brand\*.png" /></ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\UI" />
+    <Copy SourceFiles="@(MenuArtwork)" DestinationFolder="$(TargetDir)Assets\UI" SkipUnchangedFiles="true" />
   </Target>
 </Project>

@@ -14,6 +14,7 @@ namespace FirstLevel {
     void KeyDown(unsigned char key);
     void KeyUp(unsigned char key);
     void MouseButton(bool pressed,int x,int y,int width,int height);
+    void MouseMove(int x,int y,int width,int height);
     void ClearInput();
     void SetSprinting(bool held);
     bool DismissPanels();

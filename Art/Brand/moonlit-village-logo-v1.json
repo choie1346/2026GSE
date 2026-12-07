@@ -1,0 +1,10 @@
+{
+  "generator": "built-in image_gen",
+  "image": "moonlit-village-logo-v1.png",
+  "size": [
+    1536,
+    1024
+  ],
+  "transparent_background": true,
+  "prompt": "Use case: logo-brand. Create ONE finished, beautifully crafted raster logo image for an original Korean mysterious medieval fantasy RPG, suitable for the top center of its title screen. Landscape 1536x1024 composition with transparent padding. REAL transparent PNG background, preserve alpha, no background scene or rectangle and no painted checkerboard. Exact Korean text, written perfectly and legibly: main title \"달빛마을\"; smaller subtitle beneath \"종에 지워진 이름들\". These two texts are the only lettering. Large distinctive Korean fantasy wordmark, graceful custom Hangul lettering with restrained beveled pale silver/icy blue faces and antique gold edges, elegant rather than aggressive, strong readable silhouette. Above the title, an original refined emblem: luminous silver crescent moon embracing three small medieval village roof silhouettes, with a little antique gold bell at the heart; sparse star accents and delicate symmetrical gold botanical flourishes. Integrate emblem and lettering into one harmonious logo, not separate unrelated icons. Mood: mysterious, dreamy, beautiful village hiding the secret of erased memories. Palette: antique gold, moonlit silver, muted teal blue; subtle magical highlights, extremely restrained glow so the edges remain clean for use on a dark teal menu. Main Korean title dominates visually; subtitle is clear at smaller scale with generous letter spacing and delicate separators. Professional premium indie RPG identity, tasteful illustrated metallic finish with fine engraved details, crisp high resolution, balanced centered layout. No characters, no player, no mascot, no screenshot, no buttons, no additional text, no watermark. All text and emblem fully inside image with comfortable clear transparent margins."
+}

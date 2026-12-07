@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
-// All HUD geometry shares the existing triangle batch; no image loads or FBOs.
+// HUD primitives and cached menu artwork share the existing triangle batch.
 namespace GameUI {
 struct Color {float r,g,b,a=1;};
 constexpr Color Ink{.035f,.055f,.11f,.93f},Gold{.74f,.64f,.40f,1},Pale{.88f,.92f,.97f,1},Muted{.49f,.62f,.73f,1};
@@ -14,8 +14,8 @@ inline Rect CloseButton(){return {370,220,36,30};}
 inline Rect StatButton(int row){return {292,90-row*96.f,88,40};}
 inline Rect InventorySlot(int slot){return {-134+(slot%4)*132.f,78-(slot/4)*118.f,112,102};}
 inline Rect UseButton(){return {268,-176,112,38};}
-inline Rect StartButton(){return {-180,-245,360,66};}
-inline Rect TitleHelpButton(){return {-110,-305,220,38};}
+inline Rect StartButton(){return {-210,-224,420,94};}
+inline Rect TitleHelpButton(){return {-160,-321,320,72};}
 inline Rect JournalPrev(){return {-380,-241,112,32};}
 inline Rect JournalNext(){return {-250,-241,112,32};}
 struct Canvas {
@@ -140,44 +140,18 @@ inline void CampaignQuest(Renderer& r,int width,int height,const Story::Campaign
     }
     c.rect(22,-boxHeight+34,386,1,{.28f,.34f,.39f,1});c.fit(22,-boxHeight+13,285,area,.42f,Muted);c.text(327,-boxHeight+13,L"J  기록",.43f,Gold);
 }
-inline void TitleLogo(Canvas& c,float time){
-    constexpr Color silver{.82f,.91f,.93f,1},brass{.83f,.70f,.43f,1},roof{.12f,.23f,.28f,1};
-    c.center(0,327,L"M O O N L I T   V I L L A G E",.36f,brass);
-    // A crescent above the village roofs and a bell form the game's own crest.
-    for(int i=0;i<64;++i){float a=i*.09817477f,b=(i+1)*.09817477f;
-        c.tri(std::cos(a)*79,236+std::sin(a)*67,std::cos(a)*80.2f,236+std::sin(a)*68.2f,std::cos(b)*80.2f,236+std::sin(b)*68.2f,brass);
-        c.tri(std::cos(a)*79,236+std::sin(a)*67,std::cos(b)*80.2f,236+std::sin(b)*68.2f,std::cos(b)*79,236+std::sin(b)*67,brass);}
-    c.moon(-8,254,39);
-    for(float side:{-1.f,1.f}){
-        c.diamond(side*126,244,5,brass);c.diamond(side*146,244,2,silver);
-        c.rect(side<0?-117.f:86.f,243,31,1,brass);
-        for(int leaf=0;leaf<5;++leaf){float x=side*(60.f+leaf*9),y=192.f+leaf*6;c.ellipse(x,y,4,1.5f,{.69f,.66f,.44f,.74f});}
-        c.rect(side*33-13,194,26,29,brass);c.tri(side*33-21,222,side*33,242,side*33+21,222,brass);
-        c.tri(side*33-17,222,side*33,237,side*33+17,222,roof);c.rect(side*33-4,202,8,13,roof);
-    }
-    c.rect(-20,185,40,45,brass);c.tri(-29,230,0,258,29,230,brass);c.tri(-24,230,0,253,24,230,roof);
-    c.rect(-15,188,30,39,roof);c.rect(-3,214,6,10,brass);c.ellipse(0,208,10,10,brass);c.rect(-13,198,26,4,brass);c.diamond(0,191,3,silver);
-    c.diamond(-97,286,2.5f+std::sin(time*.7f)*.6f,silver);c.diamond(103,286,2.5f,silver);
-    c.center(2,108,L"달빛마을",1.88f,{0,.01f,.03f,.85f});c.center(0,111,L"달빛마을",1.88f,silver);
-    c.rect(-250,87,124,1,brass);c.rect(126,87,124,1,brass);c.diamond(-260,87,4,brass);c.diamond(260,87,4,brass);
-    c.center(0,53,L"종에 지워진 이름들",.73f,brass);
-}
-inline void TitleScreen(Renderer& r,int width,int height,float time,bool help){
-    float s=Scale(width,height);Canvas c{r,s,0,0};
-    c.rect(-width/s*.5f,-height/s*.5f,width/s,height/s,{.018f,.035f,.075f,.86f});
-    r.DrawGlow(0,211*s,250*s,.32f,.62f,.76f,.20f);TitleLogo(c,time);
-    if(help){c.panel(-300,-173,600,198);c.center(0,-5,L"여행자의 안내",.60f,Gold);
-        const wchar_t* keys[]={L"W A S D",L"SHIFT",L"E",L"SPACE / 클릭",L"Q",L"C / I / J"};
-        const wchar_t* desc[]={L"이동",L"달리기",L"대화 · 조사 · 집 출입",L"공격",L"회복약",L"능력치 · 소지품 · 기록"};
-        for(int i=0;i<6;++i){float y=-36-i*24.f;c.text(-265,y,keys[i],.44f,Gold);c.text(-15,y,desc[i],.44f);}
-    }else{
-        c.center(0,-55,L"꽃은 지지 않고, 별빛은 잠들지 않는다.",.54f,Pale);
-        c.center(0,-85,L"종이 울린 밤, 누군가의 이름이 사라졌다.",.54f,Pale);
-        c.center(0,-132,L"기억을 되찾고, 평화의 대가를 선택하세요.",.44f,Muted);
-    }
-    auto start=StartButton();c.plate(start.x,start.y,start.w,start.h,{.76f,.65f,.40f,1});c.plate(start.x+2,start.y+2,start.w-4,start.h-4,{.15f,.26f,.30f,1});
-    c.center(0,start.y+23,L"게임 시작",.83f);c.button(TitleHelpButton(),help?L"조작 안내 닫기":L"조작 안내");
-    c.center(0,-350,L"ENTER  게임 시작     ESC  종료",.43f,Muted);
+inline void TitleScreen(Renderer& r,int width,int height,float time,bool help,int hover=0){
+    const float s=Scale(width,height);Canvas c{r,s,0,0};
+    c.rect(-width/s*.5f,-height/s*.5f,width/s,height/s,{.018f,.035f,.065f,.89f});
+    r.DrawGlow(0,125*s,330*s,.30f,.53f,.66f,.10f+std::sin(time*.5f)*.015f);
+    if(help)r.DrawUiImage(Renderer::TitleHelp,-360*s,-125*s,720*s,480*s);
+    else r.DrawUiImage(Renderer::TitleLogo,-360*s,-115*s,720*s,480*s);
+    // Use the same logical rectangles for artwork, hover and click handling.
+    auto start=StartButton(),guide=TitleHelpButton();
+    if(hover)r.DrawGlow(0,(hover==1?start.y+start.h*.5f:guide.y+guide.h*.5f)*s,210*s,.72f,.57f,.28f,.14f);
+    r.DrawUiImage(Renderer::MenuButtons,start.x*s,start.y*s,start.w*s,start.h*s,0,342.f/1024,hover==1?1.f:.91f);
+    r.DrawUiImage(Renderer::MenuButtons,guide.x*s,guide.y*s,guide.w*s,guide.h*s,
+        help?683.f/1024:342.f/1024,help?1.f:683.f/1024,hover==2?1.f:.91f);
 }
 inline void Toast(Renderer& r,int width,int height,const std::wstring& message){
     const float s=Scale(width,height);Canvas c{r,s,0,-height*.5f+136*s};

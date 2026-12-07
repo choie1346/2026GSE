@@ -49,7 +49,9 @@ void Renderer::Flush(const char* reason){
         glUniform4f(Uniform(m_BatchProgram,"u_Trans"),0,0,0,1);glUniform4f(Uniform(m_BatchProgram,"u_Color"),1,1,1,1);
         glUniform1i(Uniform(m_BatchProgram,"u_Material"),m_BatchMaterial);glVertexAttrib1f(1,1);
         if(m_BatchProgram==m_LakeShader)glUniform1i(Uniform(m_BatchProgram,"u_GenericWater"),m_BatchMaterial==8);
-        if(m_BatchTexture){glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,m_BatchTexture);glUniform1i(Uniform(m_BatchProgram,"u_Glyph"),0);}
+        if(m_BatchTexture){glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,m_BatchTexture);glUniform1i(Uniform(m_BatchProgram,"u_Glyph"),0);
+            bool image=false;for(auto texture:m_UiImages)image|=texture==m_BatchTexture;
+            glUniform1i(Uniform(m_BatchProgram,"u_ColorImage"),image);}
         glBindBuffer(GL_ARRAY_BUFFER,m_VBOTriangle);const auto bytes=m_Batch.size()*sizeof(BatchVertex);
         // Orphan once per batch rather than replacing a tiny buffer per primitive.
         glBufferData(GL_ARRAY_BUFFER,bytes,nullptr,GL_STREAM_DRAW);glBufferSubData(GL_ARRAY_BUFFER,0,bytes,m_Batch.data());m_UploadBytes+=bytes;

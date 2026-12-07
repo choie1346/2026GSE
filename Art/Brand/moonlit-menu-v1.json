@@ -1,0 +1,28 @@
+{
+  "mode": "built-in image_gen",
+  "reference": "moonlit-village-logo-v1.png",
+  "assets": [
+    {
+      "file": "moonlit-menu-buttons-v1.png",
+      "prompt": "Use case: stylized-concept. Production-ready transparent RPG menu BUTTON SPRITE ATLAS, landscape 1536x1024 pixels. Reference image 1 is STYLE REFERENCE ONLY: match its ornate hand-painted antique gold metal filigree, icy silver engraved lettering, dark peacock teal fabric, crescent moon and tiny star accents. No village/logo repeated. Make THREE separate very wide low horizontal illustrated buttons arranged vertically in EXACT THREE equal-height rows. Row 1 occupies y=0..341 and says exactly \"게임 시작\". Row 2 y=342..682 says exactly \"조작 안내\". Row 3 y=683..1023 says exactly \"안내 닫기\". Each button centered horizontally at x=768, each silhouette roughly x=100..1436, each height about 230 pixels, transparent gutter padding around each row. The lettering must be large, meticulously legible beautiful Korean fantasy calligraphy, NOT ordinary sans-serif text; silver ivory with restrained gold bevel. Gold sculpted organic leafy scrollwork outlines, midnight teal enamel center, modest delicate moon at left and tiny star right. First button a little richer and more luminous. All three SAME proportions. Texture is painterly premium fantasy storybook, beautifully finished at gameplay size. Flat front orthographic view, no perspective, no environment, no explanatory annotations, no row numbers, no extra words. Genuine alpha transparent background and gutters, no black backdrop, no checkerboard. Do not fuse the three buttons.",
+      "atlasRows": [
+        [
+          0,
+          342
+        ],
+        [
+          342,
+          683
+        ],
+        [
+          683,
+          1024
+        ]
+      ]
+    },
+    {
+      "file": "moonlit-menu-help-v1.png",
+      "prompt": "Use case: stylized-concept. Asset: illustrated RPG controls HELP CARD, landscape 1536x1024, genuine alpha transparent outside card. Reference image is STYLE ONLY: painterly antique gold vine filigree frame, peacock teal enamel/cloth, ivory silver and gold Korean calligraphic lettering, tiny crescent moon, bell and white flower accents. Draw a single luxurious rectangular front-view menu card filling x=80..1456, y=30..994 with generous interior margins. Clean dark teal interior makes text extremely legible. This is actual Korean game UI, all text must be accurate. Heading top \"여행자의 안내\" in elegant large fantasy calligraphy. Below heading lay out six equally spaced two-column rows; left key names silver and right Korean explanations ivory. EXACT rows: \"W A S D\" then \"이동\"; \"SHIFT\" then \"달리기\"; \"E\" then \"대화 · 조사 · 줍기\"; \"SPACE / 클릭\" then \"공격\"; \"Q\" then \"회복약 사용\"; \"C / I / J\" then \"스탯 · 소지품 · 퀘스트\". Small footer inside bottom \"ENTER  게임 시작     ESC  안내 닫기\". No other text. Beautiful finely drawn readable lettering, avoid tiny text; generous line spacing. No buttons, no characters, no surroundings, no perspective. Restrained botanical ornament only around edges leaving clean text area. Transparent beyond border, no checkerboard or background."
+    }
+  ]
+}

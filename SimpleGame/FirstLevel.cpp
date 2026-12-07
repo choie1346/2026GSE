@@ -76,6 +76,7 @@ struct State {
     bool mouseAttack=false,sprinting=false;
     bool npcGallery=false;
     bool titleScreen=false,titleHelp=false;
+    int titleHover=0;
     int inventorySelection=0;
     int reachableTiles=0;
     float time=0,walk=0,attackCooldown=0,slash=0,invulnerable=0,flowTimer=0,noticeTimer=0;
@@ -579,6 +580,11 @@ void KeyUp(unsigned char key){if(game)game->held[key]=false;}
 void ClearInput(){if(game){std::fill(std::begin(game->held),std::end(game->held),false);game->mouseAttack=false;game->moving=game->sprinting=false;}}
 void SetSprinting(bool held){if(game)game->sprinting=held&&!game->titleScreen;}
 bool DismissPanels(){if(game&&game->titleScreen&&game->titleHelp){game->titleHelp=false;return true;}if(!game||(!game->statsOpen&&!game->inventoryOpen&&Story::Get().panel==Story::Panel::None))return false;game->statsOpen=game->inventoryOpen=false;Story::Get().panel=Story::Panel::None;ClearInput();return true;}
+void MouseMove(int x,int y,int width,int height){
+    if(!game||!game->titleScreen)return;
+    float ui=GameUI::Scale(width,height),px=(x-width*.5f)/ui,py=(height*.5f-y)/ui;
+    game->titleHover=GameUI::StartButton().contains(px,py)?1:GameUI::TitleHelpButton().contains(px,py)?2:0;
+}
 void MouseButton(bool pressed,int x,int y,int width,int height){
     if(!game)return;State& s=*game;
     if(s.titleScreen){s.mouseAttack=false;if(pressed){float ui=GameUI::Scale(width,height),px=(x-width*.5f)/ui,py=(height*.5f-y)/ui;
@@ -660,11 +666,15 @@ void titleSelfTest(State& s){
     require(OnTitleScreen()&&distance(player,s.player)==0&&distance(npc,Story::Get().npc[1])==0&&s.hp==hp&&Story::Get().phase==Story::Arrival&&!s.statsOpen&&!s.inventoryOpen&&!s.sprinting);
     for(auto size:{Point{960,640},Point{1600,1000},Point{2880,1659}}){int w=int(size.x),h=int(size.y);float ui=GameUI::Scale(w,h);
         auto click=[&](GameUI::Rect a){int x=int(w*.5f+(a.x+a.w*.5f)*ui),y=int(h*.5f-(a.y+a.h*.5f)*ui);MouseButton(true,x,y,w,h);MouseButton(false,x,y,w,h);};
+        auto hover=[&](GameUI::Rect a){MouseMove(int(w*.5f+(a.x+a.w*.5f)*ui),int(h*.5f-(a.y+a.h*.5f)*ui),w,h);};
+        s.titleScreen=true;hover(GameUI::StartButton());require(s.titleHover==1);hover(GameUI::TitleHelpButton());require(s.titleHover==2);
+        MouseMove(w-1,h-1,w,h);require(s.titleHover==0);
         s.titleScreen=true;MouseButton(true,w-1,h-1,w,h);require(OnTitleScreen());click(GameUI::TitleHelpButton());require(s.titleHelp&&OnTitleScreen());require(DismissPanels()&&!s.titleHelp);
+        click(GameUI::TitleHelpButton());require(s.titleHelp);click(GameUI::TitleHelpButton());require(!s.titleHelp&&OnTitleScreen());
         click(GameUI::StartButton());require(!OnTitleScreen()&&!s.mouseAttack&&!s.held['d']&&!s.sprinting&&Story::Get().phase==Story::Arrival);
     }
     s.titleScreen=true;KeyDown(13);KeyUp(13);require(!OnTitleScreen());
-    std::cout<<"TITLE_INPUT_SELFTEST PASS: world frozen before start, blocked game keys, help/escape, start click at three resolutions, Enter, no click-through attack\n";
+    std::cout<<"TITLE_INPUT_SELFTEST PASS: world frozen before start, blocked game keys, help/escape and close artwork, image hover and start click at three resolutions, Enter, no click-through attack\n";
     restart(s);
 }
 void suppliesAndDialogueSelfTest(State& s){
@@ -915,7 +925,7 @@ void drawHazards(State& s,const ActorDrawContext& c){
     }
 }
 void drawHud(State& s,Renderer& r,int width,int height){
-    if(s.titleScreen){GameUI::TitleScreen(r,width,height,s.time,s.titleHelp);return;}
+    if(s.titleScreen){GameUI::TitleScreen(r,width,height,s.time,s.titleHelp,s.titleHover);return;}
     const bool forest=s.player.x>=0;
     const float ui=GameUI::Scale(width,height);
     auto& story=Story::Get();

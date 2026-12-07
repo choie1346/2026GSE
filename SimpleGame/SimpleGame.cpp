@@ -939,6 +939,8 @@ int main(int argc,char** argv) {
     Monitoring::Start();monitorGame();
     glutDisplayFunc(render);glutIdleFunc(idle);glutKeyboardFunc(down);glutKeyboardUpFunc(up);glutReshapeFunc(resize);glutCloseFunc(closeGame);
     glutMouseFunc(mouse);
+    glutPassiveMotionFunc([](int x,int y){FirstLevel::MouseMove(x,y,width,height);});
+    glutMotionFunc([](int x,int y){FirstLevel::MouseMove(x,y,width,height);});
     HWND gameWindow=WindowFromDC(wglGetCurrentDC());
     if(benchmarkFrames>0)glutHideWindow();
     if(gameWindow&&benchmarkFrames==0) {

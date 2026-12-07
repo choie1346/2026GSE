@@ -61,8 +61,12 @@ public:
     void DrawGlow(float x,float y,float radius,float r,float g,float b,float strength=.2f);
     void DrawLitEllipse(float x,float y,float rx,float ry,float r,float g,float b,float a);
 	void DrawText(float x, float y, const wchar_t* text, float r, float g, float b, float a, float scale=1.f);
+    enum UiImage { TitleLogo, MenuButtons, TitleHelp, UiImageCount };
+    void DrawUiImage(UiImage image,float x,float y,float width,float height,float v0=0,float v1=1,float tint=1);
 
 private:
+    GLuint m_UiImages[UiImageCount]{};
+    bool InitializeUiImages();
     struct CharacterMesh {
         GLuint vao=0,vbo=0,ibo=0,paint=0,shadow[4]{};
         int indices=0,groundIndices=0;
