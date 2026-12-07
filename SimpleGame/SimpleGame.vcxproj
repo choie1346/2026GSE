@@ -77,6 +77,7 @@
   <ItemDefinitionGroup>
     <Link><AdditionalDependencies>opengl32.lib;gdi32.lib;%(AdditionalDependencies)</AdditionalDependencies></Link>
   </ItemDefinitionGroup>
+  <ItemGroup><ClInclude Include="Audio.h" /></ItemGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
     <ExecutablePath>$(ExecutablePath)</ExecutablePath>
@@ -192,6 +193,7 @@
     <ClCompile Include="RendererCharacter.cpp" />
     <ClCompile Include="Monitoring.cpp" />
     <ClCompile Include="Renderer.cpp" />
+    <ClCompile Include="Audio.cpp" />
     <ClCompile Include="FirstLevel.cpp" />
     <ClCompile Include="Story.cpp" />
     <ClCompile Include="ModelCache.cpp" />
@@ -240,5 +242,8 @@
     <ItemGroup><MenuArtwork Include="$(ProjectDir)..\Art\Brand\*.png" /></ItemGroup>
     <MakeDir Directories="$(TargetDir)Assets\UI" />
     <Copy SourceFiles="@(MenuArtwork)" DestinationFolder="$(TargetDir)Assets\UI" SkipUnchangedFiles="true" />
+    <ItemGroup><AudioAsset Include="$(ProjectDir)Assets\Audio\*.wav" /></ItemGroup>
+    <MakeDir Directories="$(TargetDir)Assets\Audio" />
+    <Copy SourceFiles="@(AudioAsset)" DestinationFolder="$(TargetDir)Assets\Audio" SkipUnchangedFiles="true" />
   </Target>
 </Project>

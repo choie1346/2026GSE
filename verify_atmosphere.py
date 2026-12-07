@@ -72,5 +72,7 @@ for scene in args.scenes:
         assert "CAMERA_COLLISION_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
         assert "TITLE_INPUT_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
         assert "SUPPLIES_DIALOGUE_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
+        assert "AUDIO_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
+        assert "AUDIO_UI_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
     print(scene, json.dumps(report[scene]), flush=True)
 (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

@@ -33,6 +33,7 @@
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="Actor.h" />
+    <ClInclude Include="Audio.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Monitoring.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="Profiler.h" />
@@ -50,6 +51,7 @@
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="RendererBatch.cpp" />
+    <ClCompile Include="Audio.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Monitoring.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Renderer.cpp">
       <Filter>소스 파일</Filter>

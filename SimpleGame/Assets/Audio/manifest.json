@@ -1,0 +1,147 @@
+{
+  "authoring": "Original programmed composition and additive synthesis",
+  "sample_rate": 22050,
+  "license": "Project-original audio; no external samples",
+  "assets": {
+    "title": {
+      "seconds": 50.526,
+      "loop": true,
+      "description": "title; 76 BPM; 16 bars; harp, bells, flute, warm strings",
+      "peak": 0.1933,
+      "sha256": "5749cb28e9d7dc0114a04d56b39dcf6adf69ef8e0dc64385f58ffadd794a7f25"
+    },
+    "village": {
+      "seconds": 45.714,
+      "loop": true,
+      "description": "village; 84 BPM; 16 bars; harp, bells, flute, warm strings",
+      "peak": 0.1839,
+      "sha256": "d20feb6911aaef6af1eab2015f4f2d3efa9b8a9b14d0ecca4c1a4a5c957e2fe0"
+    },
+    "forest": {
+      "seconds": 56.471,
+      "loop": true,
+      "description": "forest; 68 BPM; 16 bars; harp, bells, flute, warm strings",
+      "peak": 0.1521,
+      "sha256": "1e1c07d0607feb7e0a73b1b42f76c99932d72bccbf2ad005fee9d31b5b581380"
+    },
+    "boss": {
+      "seconds": 32.0,
+      "loop": true,
+      "description": "boss; 120 BPM; 16 bars; harp, bells, flute, warm strings",
+      "peak": 0.2934,
+      "sha256": "052a39d42a1f84e381e98e22a3d469b9c44cd90247982598347f929ac1e622b8"
+    },
+    "ending": {
+      "seconds": 53.333,
+      "loop": true,
+      "description": "ending; 72 BPM; 16 bars; harp, bells, flute, warm strings",
+      "peak": 0.1855,
+      "sha256": "11f7b7475ad9b0c53419980ce443c622df5bc26e2a978a60dc5693172d78023b"
+    },
+    "click": {
+      "seconds": 0.22,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.1791,
+      "sha256": "602c9485cd6264f3e64770f7bec99dac7079d0241743bc4bb59a83a784bab0e0"
+    },
+    "open": {
+      "seconds": 0.48,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.3523,
+      "sha256": "8e8b0d8436cd573bb60db9ff38c50a0b0c944d9d12547b133a89b7f1039ddc0a"
+    },
+    "close": {
+      "seconds": 0.4,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.3452,
+      "sha256": "537ea43ced598a4d69fe78dc37b1a1f058059d41c638777e9027fe4f89c5747c"
+    },
+    "coin": {
+      "seconds": 0.47,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.3521,
+      "sha256": "73a8b441d56705def4b09ce405768f2f628191ee27729da9d0428a0459b3fb28"
+    },
+    "quest": {
+      "seconds": 2.06,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.4727,
+      "sha256": "f5bc920da86aec82c475c3255b9c42d7a12041cacea64314ff9e9af81f034a53"
+    },
+    "pickup": {
+      "seconds": 0.56,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.3452,
+      "sha256": "7e095306d324807393d63dd0002872ee4dac7705c021c04d26ce3d0036d7c9f2"
+    },
+    "potion": {
+      "seconds": 0.83,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.5203,
+      "sha256": "9615f78273a94862aea8a0f760a4c5231e7bce671882ddbf06e072e839b0a3f1"
+    },
+    "rune": {
+      "seconds": 0.81,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.3467,
+      "sha256": "eed9ebc728d4e881d677f71f2ba422cecac84ce0a5db4df8c5ae01843629e517"
+    },
+    "bell": {
+      "seconds": 2.53,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.3939,
+      "sha256": "04ca285744f15f0f1068c3c8ea81c9ce3a539d68f06610960afd843b4258efac"
+    },
+    "deny": {
+      "seconds": 0.38,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.2435,
+      "sha256": "81cf1a592608fd693b0b5dc9f70f64f9aa509b8614ebb5fe202fbd80778ddc9c"
+    },
+    "death": {
+      "seconds": 1.62,
+      "loop": false,
+      "description": "Original synthesized game feedback",
+      "peak": 0.4328,
+      "sha256": "356d837006e073795d989ffd76af04b45c0bb129e14c2c808002b6a98a3e6c7b"
+    },
+    "swing": {
+      "seconds": 0.2,
+      "loop": false,
+      "description": "Original filtered-noise/tonal Foley synthesis",
+      "peak": 0.2351,
+      "sha256": "20cb7268a30833b795f8f04e5f535713937039de9c942e96adda010703c2b55b"
+    },
+    "hit": {
+      "seconds": 0.16,
+      "loop": false,
+      "description": "Original filtered-noise/tonal Foley synthesis",
+      "peak": 0.2282,
+      "sha256": "929537aec4da349fbbe680bdef25fd11175c7d7acb61c688134927d0670a8286"
+    },
+    "hurt": {
+      "seconds": 0.27,
+      "loop": false,
+      "description": "Original filtered-noise/tonal Foley synthesis",
+      "peak": 0.1663,
+      "sha256": "3e54cdf4ad14db98ac301a597eb3b39ecc21f403fe18dc03678925436efda946"
+    },
+    "step": {
+      "seconds": 0.075,
+      "loop": false,
+      "description": "Original filtered-noise/tonal Foley synthesis",
+      "peak": 0.0586,
+      "sha256": "b5ea7dd1b97d4a97f134d09a810a8c2622fee30da01f0cdc81152e5508363a91"
+    }
+  }
+}

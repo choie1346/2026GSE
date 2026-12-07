@@ -76,6 +76,10 @@ struct State {
     bool mouseAttack=false,sprinting=false;
     bool npcGallery=false;
     bool titleScreen=false,titleHelp=false;
+    bool audioOpen=false;
+    int soundHp=-1,soundPhase=-1,soundGold=-1,soundShards=-1,soundPotions=-1,soundPanel=-1,soundLevel=-1,soundPuzzle=-1;
+    std::array<int,3> soundWheels{{-1,-1,-1}};
+    float stepSound=0;
     int titleHover=0;
     int inventorySelection=0;
     int reachableTiles=0;
@@ -165,6 +169,7 @@ void campaignIntegrationTest(State& s);
 void combatSelfTest(State& s);
 void cameraSelfTest(State& s);
 void titleSelfTest(State& s);
+void audioUiSelfTest(State& s);
 void suppliesAndDialogueSelfTest(State& s);
 void updateHazards(State& s,float dt);
 void scheduleAttack(State& s,Enemy& e);
@@ -248,11 +253,11 @@ void restart(State& s){
     s.potions=0;s.shards=s.kills=s.pickups=s.weapon=0;s.complete=s.dead=s.moving=false;s.statsOpen=s.inventoryOpen=false;
     s.attackCooldown=s.slash=s.invulnerable=s.flowTimer=0;s.floating.clear();std::fill(std::begin(s.held),std::end(s.held),false);
     s.mouseAttack=s.sprinting=false;s.walk=0;s.inventorySelection=0;
-    s.titleScreen=s.titleHelp=false;
+    s.titleScreen=s.titleHelp=s.audioOpen=false;s.soundHp=-1;s.soundPhase=-1;
     generate(s);say(s,L"마라 촌장은 광장 서쪽의 큰 저택 안에 있습니다.\n현관에서 E로 입장  ·  E 대화·조사  ·  J 여정 기록");
 }
 void startAdventure(State& s){
-    s.titleScreen=s.titleHelp=false;FirstLevel::ClearInput();OpenWorld::SetVillagePaused(false);
+    s.titleScreen=s.titleHelp=false;Audio::Play(Audio::Effect::Quest);FirstLevel::ClearInput();OpenWorld::SetVillagePaused(false);
     say(s,L"달빛마을에 도착했습니다. 노란 표시를 따라 촌장님 집으로 가세요.\nE 집 출입·대화  ·  J 여정 기록");
 }
 void addXp(State& s,int amount){
@@ -269,12 +274,13 @@ void addXp(State& s,int amount){
 void attack(State& s){
     PERF_SCOPE("combat.attack");
     if(s.player.x<7||!s.playerActor.IsEnabled()||s.dead||s.attackCooldown>0||s.statsOpen||s.inventoryOpen||Story::Get().panel!=Story::Panel::None)return;
-    s.attackCooldown=.48f;s.slash=.20f;
+    s.attackCooldown=.48f;s.slash=.20f;Audio::Play(Audio::Effect::Swing);
     s.slashDirection=s.mouseAttack?s.mouseDirection:s.direction;s.direction=s.slashDirection;
     for(auto& e:s.enemies){if(!e.IsEnabled()||e.hp<=0||!enemyActive(e))continue;float d=distance(e.p,s.player);
         float dot=(e.p.x-s.player.x)*s.slashDirection.x+(e.p.y-s.player.y)*s.slashDirection.y;
         if(d<1.8f&&(d<.5f||dot/d>.20f)&&lineClear(s,s.player,e.p)){
             int damage=std::max(1,s.attack()-(e.species==Combat::StoneWarden?4:e.species==Combat::FinalGuardian?3:0));e.hp-=damage;e.flash=.16f;
+            Audio::Play(Audio::Effect::Hit);
             // A successful strike interrupts the telegraphed counterattack.
             if(e.role<2)e.cooldown=std::max(e.cooldown,.3f);
             s.floating.push_back({e.p,std::to_wstring(damage),.8f,true});
@@ -320,8 +326,8 @@ void buy(State& s,int row){
     if(s.dead||row<0||row>1||(!smith&&story.panel!=Story::Panel::Herbalist))return;
     int cost=smith?(row?70:20):(row?20:8);
     if(smith&&s.weapon>=row+1){story.panelMessage=L"이미 같거나 더 좋은 무기를 장착 중입니다.";return;}
-    if(story.gold<cost){story.panelMessage=L"골드가 부족합니다. 기억 조각을 팔거나 숲의 적을 물리쳐 보세요.";return;}
-    if(!story.CanAffordSupply(smith,cost)){story.panelMessage=smith?L"회복약 구입비 8 G를 남겨야 합니다. 수련검을 먼저 구입하거나 골드를 더 모아 주세요.":L"수련검 구입비 20 G를 남겨야 합니다. 회복약 한 병을 구입하거나 골드를 더 모아 주세요.";return;}
+    if(story.gold<cost){Audio::Play(Audio::Effect::Deny);story.panelMessage=L"골드가 부족합니다. 기억 조각을 팔거나 숲의 적을 물리쳐 보세요.";return;}
+    if(!story.CanAffordSupply(smith,cost)){Audio::Play(Audio::Effect::Deny);story.panelMessage=smith?L"회복약 구입비 8 G를 남겨야 합니다. 수련검을 먼저 구입하거나 골드를 더 모아 주세요.":L"수련검 구입비 20 G를 남겨야 합니다. 회복약 한 병을 구입하거나 골드를 더 모아 주세요.";return;}
     story.gold-=cost;
     if(smith){s.weapon=row+1;story.panelMessage=row?L"달빛강철검을 장착했습니다. 공격력 +10":L"수련검을 장착했습니다. 공격력 +5";}
     else {s.potions+=row?3:1;story.panelMessage=L"회복약을 구매했습니다. 현재 "+std::to_wstring(s.potions)+L"병";}
@@ -476,7 +482,7 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
                 require(std::abs(marker.p.x)<w*.5f&&std::abs(marker.p.y)<h*.5f);}
         }
         std::cout<<"PANELS_INPUT_SELFTEST PASS: stat allocation/empty points, potion use/clamp/empty, selection, close, click blocking, marker bounds at three sizes\n";
-        cameraSelfTest(s);titleSelfTest(s);suppliesAndDialogueSelfTest(s);
+        cameraSelfTest(s);titleSelfTest(s);audioUiSelfTest(s);suppliesAndDialogueSelfTest(s);
         std::cout<<"OPEN_WORLD_SELFTEST PASS: 12 seeds, continuous round trips, expanded forest roads and village districts, boundary collision, spawn clearance, persistent inventory"<<std::endl;
         restart(s);
     }
@@ -548,6 +554,7 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
     if(!scene.empty()&&scene!="village")game->noticeTimer=0;
     game->titleScreen=scene=="start-screen"||scene=="title-help"||(Performance::Environment("SG_BENCHMARK_FRAMES","0")=="0"&&Performance::Environment("SG_CHARACTER_STUDIO","0")!="1");
     game->titleHelp=scene=="title-help";
+    if(scene=="sound-settings")game->audioOpen=true;
 }
 void DrawDecoration(Renderer& r,int model,float x,float y,float scale){if(game){
     if(model==53)r.DrawGlow(x,y+50*scale,45*scale,.45f,.96f,1,.24f+.025f*std::sin(game->time*1.6f));
@@ -557,6 +564,10 @@ void Shutdown(){game.reset();}
 SceneGraph* GetSceneGraph(){return game?&game->scene:nullptr;}
 void KeyDown(unsigned char key){
     if(!game)return;State& s=*game;
+    if(key=='m'){Audio::ToggleMute();return;}
+    if(key=='o'){s.audioOpen=!s.audioOpen;ClearInput();Audio::Play(s.audioOpen?Audio::Effect::Open:Audio::Effect::Close);return;}
+    if(s.audioOpen){auto v=Audio::GetSettings();if(key=='1')Audio::SetMusicVolume(v.music-.1f);if(key=='2')Audio::SetMusicVolume(v.music+.1f);
+        if(key=='3')Audio::SetEffectsVolume(v.effects-.1f);if(key=='4'){Audio::SetEffectsVolume(v.effects+.1f);Audio::Play(Audio::Effect::Click);}return;}
     if(s.titleScreen){if(key==13||key==' ')startAdventure(s);return;}
     if(s.held[key])return;s.held[key]=true;
     if(campaignKey(s,key))return;
@@ -570,6 +581,7 @@ void KeyDown(unsigned char key){
     if(key=='c'){s.statsOpen=!s.statsOpen;s.inventoryOpen=false;s.mouseAttack=false;return;}
     if(key=='i'){s.inventoryOpen=!s.inventoryOpen;s.statsOpen=false;s.mouseAttack=false;return;}
     if(key=='e'&&!s.dead&&!s.statsOpen&&!s.inventoryOpen){
+        Audio::Play(Audio::Effect::Click);
         if(OpenWorld::TryMayorDoor(s.player)){s.noticeTimer=0;ClearInput();return;}
         if(!Story::Get().Interact(s.player)){if(s.player.x<0){s.noticeTimer=0;OpenWorld::VillageInteract();}else pickup(s);}
         if(Story::Get().panel!=Story::Panel::None)ClearInput();
@@ -578,8 +590,8 @@ void KeyDown(unsigned char key){
 }
 void KeyUp(unsigned char key){if(game)game->held[key]=false;}
 void ClearInput(){if(game){std::fill(std::begin(game->held),std::end(game->held),false);game->mouseAttack=false;game->moving=game->sprinting=false;}}
-void SetSprinting(bool held){if(game)game->sprinting=held&&!game->titleScreen;}
-bool DismissPanels(){if(game&&game->titleScreen&&game->titleHelp){game->titleHelp=false;return true;}if(!game||(!game->statsOpen&&!game->inventoryOpen&&Story::Get().panel==Story::Panel::None))return false;game->statsOpen=game->inventoryOpen=false;Story::Get().panel=Story::Panel::None;ClearInput();return true;}
+void SetSprinting(bool held){if(game)game->sprinting=held&&!game->titleScreen&&!game->audioOpen;}
+bool DismissPanels(){if(game&&game->audioOpen){game->audioOpen=false;ClearInput();Audio::Play(Audio::Effect::Close);return true;}if(game&&game->titleScreen&&game->titleHelp){game->titleHelp=false;return true;}if(!game||(!game->statsOpen&&!game->inventoryOpen&&Story::Get().panel==Story::Panel::None))return false;game->statsOpen=game->inventoryOpen=false;Story::Get().panel=Story::Panel::None;ClearInput();return true;}
 void MouseMove(int x,int y,int width,int height){
     if(!game||!game->titleScreen)return;
     float ui=GameUI::Scale(width,height),px=(x-width*.5f)/ui,py=(height*.5f-y)/ui;
@@ -587,6 +599,18 @@ void MouseMove(int x,int y,int width,int height){
 }
 void MouseButton(bool pressed,int x,int y,int width,int height){
     if(!game)return;State& s=*game;
+    float scale=GameUI::Scale(width,height),px=(x-width*.5f)/scale,py=(height*.5f-y)/scale;
+    if(s.audioOpen){s.mouseAttack=false;if(!pressed)return;
+        if(GameUI::CloseButton().contains(px,py)){s.audioOpen=false;ClearInput();Audio::Play(Audio::Effect::Close);return;}
+        auto v=Audio::GetSettings();
+        if(GameUI::MusicDown().contains(px,py))Audio::SetMusicVolume(v.music-.1f);
+        else if(GameUI::MusicUp().contains(px,py))Audio::SetMusicVolume(v.music+.1f);
+        else if(GameUI::EffectsDown().contains(px,py))Audio::SetEffectsVolume(v.effects-.1f);
+        else if(GameUI::EffectsUp().contains(px,py))Audio::SetEffectsVolume(v.effects+.1f);
+        else if(GameUI::MuteButton().contains(px,py))Audio::ToggleMute();
+        Audio::Play(Audio::Effect::Click);return;
+    }
+    if(GameUI::SoundButton(width,height).contains(px,py)){s.mouseAttack=false;if(pressed){s.audioOpen=true;ClearInput();Audio::Play(Audio::Effect::Open);}return;}
     if(s.titleScreen){s.mouseAttack=false;if(pressed){float ui=GameUI::Scale(width,height),px=(x-width*.5f)/ui,py=(height*.5f-y)/ui;
         if(GameUI::StartButton().contains(px,py))startAdventure(s);else if(GameUI::TitleHelpButton().contains(px,py))s.titleHelp=!s.titleHelp;}return;}
     auto& story=Story::Get();using Story::Panel;
@@ -676,6 +700,27 @@ void titleSelfTest(State& s){
     s.titleScreen=true;KeyDown(13);KeyUp(13);require(!OnTitleScreen());
     std::cout<<"TITLE_INPUT_SELFTEST PASS: world frozen before start, blocked game keys, help/escape and close artwork, image hover and start click at three resolutions, Enter, no click-through attack\n";
     restart(s);
+}
+void audioUiSelfTest(State& s){
+    auto require=[](bool ok){if(!ok)throw std::runtime_error("Audio UI input regression");};
+    auto saved=Audio::GetSettings();restart(s);
+    for(auto size:{Point{960,640},Point{1600,1000},Point{2880,1659}}){
+        int w=int(size.x),h=int(size.y);float ui=GameUI::Scale(w,h);
+        auto click=[&](GameUI::Rect a){int x=int(w*.5f+(a.x+a.w*.5f)*ui),y=int(h*.5f-(a.y+a.h*.5f)*ui);MouseButton(true,x,y,w,h);MouseButton(false,x,y,w,h);};
+        s.titleScreen=true;click(GameUI::SoundButton(w,h));require(s.audioOpen&&OnTitleScreen());
+        Audio::SetMusicVolume(.5f);Audio::SetEffectsVolume(.5f);
+        click(GameUI::MusicDown());require(std::abs(Audio::GetSettings().music-.4f)<.001f);
+        click(GameUI::EffectsUp());require(std::abs(Audio::GetSettings().effects-.6f)<.001f);
+        bool muted=Audio::GetSettings().muted;click(GameUI::MuteButton());require(Audio::GetSettings().muted!=muted);KeyDown('m');require(Audio::GetSettings().muted==muted);
+        auto player=s.player,npc=Story::Get().npc[1];int hp=s.hp,level=s.level;
+        KeyDown('d');KeyDown(' ');KeyDown('e');KeyDown('c');SetSprinting(true);Update(.04f);
+        require(distance(s.player,player)==0&&distance(Story::Get().npc[1],npc)==0&&s.hp==hp&&s.level==level&&!s.mouseAttack&&!s.sprinting);
+        click(GameUI::CloseButton());require(!s.audioOpen&&OnTitleScreen());click(GameUI::StartButton());require(!OnTitleScreen());
+        KeyDown('o');require(s.audioOpen);player=s.player;KeyDown('d');Update(.04f);require(distance(s.player,player)==0);
+        require(DismissPanels()&&!s.audioOpen&&!s.mouseAttack);KeyUp('o');KeyUp('d');
+    }
+    Audio::SetMusicVolume(saved.music);Audio::SetEffectsVolume(saved.effects);if(Audio::GetSettings().muted!=saved.muted)Audio::ToggleMute();restart(s);
+    std::cout<<"AUDIO_UI_SELFTEST PASS: title/game settings, independent volumes, mute, keyboard/mouse at three resolutions, frozen world, no click-through attack\n";
 }
 void suppliesAndDialogueSelfTest(State& s){
     auto require=[](bool ok){if(!ok)throw std::runtime_error("Supplies or dialogue regression");};
@@ -925,12 +970,14 @@ void drawHazards(State& s,const ActorDrawContext& c){
     }
 }
 void drawHud(State& s,Renderer& r,int width,int height){
-    if(s.titleScreen){GameUI::TitleScreen(r,width,height,s.time,s.titleHelp,s.titleHover);return;}
+    if(s.titleScreen){GameUI::TitleScreen(r,width,height,s.time,s.titleHelp,s.titleHover);GameUI::SoundShortcut(r,width,height);if(s.audioOpen)GameUI::SoundSettings(r,width,height);return;}
     const bool forest=s.player.x>=0;
     const float ui=GameUI::Scale(width,height);
     auto& story=Story::Get();
     GameUI::Player(r,width,height,s.hp,s.maxHp(),s.level,s.xp,s.threshold(),s.points,s.time);
     GameUI::Actions(r,width,height,s.potions,s.points,s.attackCooldown,forest,s.sprinting&&s.moving);
+    GameUI::SoundShortcut(r,width,height);
+    if(s.audioOpen){GameUI::SoundSettings(r,width,height);return;}
     if(story.panel!=Story::Panel::None){GameUI::CampaignPanel(r,width,height,story,s.weapon,s.potions,s.shards);return;}
     if(!s.statsOpen&&!s.inventoryOpen&&!s.dead){
         const wchar_t* regions[]={L"잔향의 숲 · 초목 길",L"그늘진 늑대 숲",L"이끼 습지",L"안개송곳니 굴",L"무너진 채석장",L"가시 정원",L"망각의 성역"};
@@ -1126,10 +1173,35 @@ Monitoring::Region MonitorRegion(bool active){
 }
 bool InForest(){return game&&game->player.x>=0;}
 bool OnTitleScreen(){return game&&game->titleScreen;}
-void Update(float dt){if(game){game->noticeTimer=std::max(0.f,game->noticeTimer-dt);if(game->titleScreen){game->time+=dt;game->moving=false;OpenWorld::SetVillagePaused(true);return;}OpenWorld::SetVillagePaused(game->statsOpen||game->inventoryOpen||game->dead||Story::Get().panel!=Story::Panel::None);game->scene.Update(dt);auto& story=Story::Get();
-    if(story.pendingXp){int reward=story.pendingXp;story.pendingXp=0;addXp(*game,reward);}
-    if(!story.message.empty()){say(*game,story.message);story.message.clear();}
-    Point camera=OpenWorld::ViewCamera(game->player);OpenWorld::SyncVillage(game->player,camera,game->walk,game->moving);}}
+void soundFrame(State& s,float dt){
+    auto& story=Story::Get();bool known=s.soundHp>=0;
+    if(known){
+        if(s.hp<s.soundHp)Audio::Play(s.dead?Audio::Effect::Death:Audio::Effect::Hurt);
+        if(story.phase!=s.soundPhase||s.level>s.soundLevel)Audio::Play(s.soundPhase==Story::Bell?Audio::Effect::Bell:Audio::Effect::Quest);
+        if(story.gold!=s.soundGold)Audio::Play(Audio::Effect::Coin);
+        if(s.shards>s.soundShards)Audio::Play(Audio::Effect::Pickup);
+        if(s.potions<s.soundPotions)Audio::Play(Audio::Effect::Potion);
+        if(int(story.panel)!=s.soundPanel)Audio::Play(story.panel==Story::Panel::None?Audio::Effect::Close:Audio::Effect::Open);
+        if(story.puzzleStep!=s.soundPuzzle||story.wheels!=s.soundWheels)Audio::Play(Audio::Effect::Rune);
+    }
+    s.soundHp=s.hp;s.soundPhase=story.phase;s.soundGold=story.gold;s.soundShards=s.shards;s.soundPotions=s.potions;
+    s.soundPanel=int(story.panel);s.soundLevel=s.level;s.soundPuzzle=story.puzzleStep;s.soundWheels=story.wheels;
+    bool boss=false;if(!s.titleScreen&&s.player.x>=0)for(auto& e:s.enemies)
+        if(e.role>=2&&e.hp>0&&enemyActive(e)&&distance(s.player,e.p)<15){boss=true;break;}
+    Audio::SetTheme(s.titleScreen?Audio::Theme::Title:story.phase==Story::Finished?Audio::Theme::Ending:boss?Audio::Theme::Boss:s.player.x>=0?Audio::Theme::Forest:Audio::Theme::Village);
+    if(s.moving&&!s.audioOpen&&!s.dead&&!s.titleScreen&&story.panel==Story::Panel::None&&!s.statsOpen&&!s.inventoryOpen){
+        s.stepSound-=dt;if(s.stepSound<=0){Audio::Play(Audio::Effect::Step);s.stepSound=s.sprinting?.27f:.40f;}
+    }else s.stepSound=0;
+}
+void Update(float dt){if(game){
+    auto& s=*game;s.noticeTimer=std::max(0.f,s.noticeTimer-dt);
+    if(s.titleScreen||s.audioOpen){s.time+=dt;s.moving=false;OpenWorld::SetVillagePaused(true);soundFrame(s,dt);return;}
+    OpenWorld::SetVillagePaused(s.statsOpen||s.inventoryOpen||s.dead||Story::Get().panel!=Story::Panel::None);s.scene.Update(dt);auto& story=Story::Get();
+    if(story.pendingXp){int reward=story.pendingXp;story.pendingXp=0;addXp(s,reward);}
+    if(!story.message.empty()){say(s,story.message);story.message.clear();}
+    Point camera=OpenWorld::ViewCamera(s.player);OpenWorld::SyncVillage(s.player,camera,s.walk,s.moving);soundFrame(s,dt);
+}}
+
 void Draw(Renderer& r,int width,int height){
     if(!game)return;State& s=*game;Point camera=OpenWorld::ViewCamera(s.playerActor.WorldPosition());float zoom=OpenWorld::ViewZoom(s.player);
     if(s.npcGallery){

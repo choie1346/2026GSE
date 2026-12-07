@@ -474,7 +474,8 @@ bool Renderer::InitializeUiImages()
         ready=SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(factory.GetAddressOf())));
         wchar_t executable[32768]{};GetModuleFileNameW(nullptr,executable,32768);
         std::wstring folder=executable;folder.resize(folder.find_last_of(L"\\/"));
-        const wchar_t* names[]={L"moonlit-village-logo-v1.png",L"moonlit-menu-buttons-v1.png",L"moonlit-menu-help-v1.png"};
+        const wchar_t* names[]={L"moonlit-village-logo-v1.png",L"moonlit-menu-buttons-v1.png",L"moonlit-menu-help-v1.png",
+            L"moonlit-panel-v1.png",L"moonlit-icons-v1.png",L"moonlit-widgets-v1.png",L"moonlit-titles-v1.png"};
         for(int i=0;ready&&i<UiImageCount;++i){
             ComPtr<IWICBitmapDecoder> decoder;ComPtr<IWICBitmapFrameDecode> frame;ComPtr<IWICFormatConverter> converter;
             const auto path=folder+L"/Assets/UI/"+names[i];UINT width=0,height=0;
@@ -496,17 +497,29 @@ bool Renderer::InitializeUiImages()
         }
     }
     if(SUCCEEDED(apartment))CoUninitialize();
-    if(ready)std::cout<<"MENU_ARTWORK_READY: three RGBA images decoded and cached\n";
+    if(ready)std::cout<<"MENU_ARTWORK_READY: seven RGBA images decoded and cached\n";
     return ready;
 }
 
 void Renderer::DrawUiImage(UiImage image,float x,float y,float width,float height,float v0,float v1,float tint)
+{DrawUiRegion(image,x,y,width,height,0,v0,1,v1,tint);}
+
+void Renderer::DrawUiRegion(UiImage image,float x,float y,float width,float height,float u0,float v0,float u1,float v1,float tint,float alpha)
 {
-    if(image<0||image>=UiImageCount||!m_UiImages[image])return;
+    if(image<0||image>=UiImageCount||!m_UiImages[image]||width<=0||height<=0)return;
     const auto texture=m_UiImages[image];++m_DrawRequests;
-    QueueTriangle({x,y,tint,tint,tint,1,0,v1},{x+width,y,tint,tint,tint,1,1,v1},{x+width,y+height,tint,tint,tint,1,1,v0},texture);
-    QueueTriangle({x,y,tint,tint,tint,1,0,v1},{x+width,y+height,tint,tint,tint,1,1,v0},{x,y+height,tint,tint,tint,1,0,v0},texture);
+    QueueTriangle({x,y,tint,tint,tint,alpha,u0,v1},{x+width,y,tint,tint,tint,alpha,u1,v1},{x+width,y+height,tint,tint,tint,alpha,u1,v0},texture);
+    QueueTriangle({x,y,tint,tint,tint,alpha,u0,v1},{x+width,y+height,tint,tint,tint,alpha,u1,v0},{x,y+height,tint,tint,tint,alpha,u0,v0},texture);
     if(!m_Batching)Flush("image_batching_disabled");
+}
+
+void Renderer::DrawUiPatch(UiImage image,float x,float y,float width,float height,float border,float u0,float v0,float u1,float v1,float tint)
+{
+    const float edge=std::min(border,std::min(width,height)*.49f),du=(u1-u0)*.20f,dv=(v1-v0)*.20f;
+    const float xs[]={x,x+edge,x+width-edge,x+width},ys[]={y,y+edge,y+height-edge,y+height};
+    const float us[]={u0,u0+du,u1-du,u1},vs[]={v1,v1-dv,v0+dv,v0};
+    for(int row=0;row<3;++row)for(int col=0;col<3;++col)
+        DrawUiRegion(image,xs[col],ys[row],xs[col+1]-xs[col],ys[row+1]-ys[row],us[col],vs[row+1],us[col+1],vs[row],tint);
 }
 
 bool Renderer::EnsureTextFont()
@@ -527,7 +540,7 @@ bool Renderer::EnsureTextFont()
 		0,
 		0,
 		0,
-		FW_NORMAL,
+		FW_BOLD,
 		FALSE,
 		FALSE,
 		FALSE,
@@ -536,7 +549,7 @@ bool Renderer::EnsureTextFont()
 		CLIP_DEFAULT_PRECIS,
 		ANTIALIASED_QUALITY,
 		DEFAULT_PITCH | FF_ROMAN,
-		L"Malgun Gothic");
+		L"Batang");
 
 	if (font == NULL)
 	{

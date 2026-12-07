@@ -61,8 +61,10 @@ public:
     void DrawGlow(float x,float y,float radius,float r,float g,float b,float strength=.2f);
     void DrawLitEllipse(float x,float y,float rx,float ry,float r,float g,float b,float a);
 	void DrawText(float x, float y, const wchar_t* text, float r, float g, float b, float a, float scale=1.f);
-    enum UiImage { TitleLogo, MenuButtons, TitleHelp, UiImageCount };
+    enum UiImage { TitleLogo, MenuButtons, TitleHelp, UiPanel, UiIcons, UiWidgets, UiTitles, UiImageCount };
     void DrawUiImage(UiImage image,float x,float y,float width,float height,float v0=0,float v1=1,float tint=1);
+    void DrawUiRegion(UiImage image,float x,float y,float width,float height,float u0,float v0,float u1,float v1,float tint=1,float alpha=1);
+    void DrawUiPatch(UiImage image,float x,float y,float width,float height,float border,float u0=0,float v0=0,float u1=1,float v1=1,float tint=1);
 
 private:
     GLuint m_UiImages[UiImageCount]{};

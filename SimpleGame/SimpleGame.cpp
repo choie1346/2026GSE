@@ -881,6 +881,7 @@ void monitorGame() {
 void idle() {
     {PERF_SCOPE("gameplay.update");
         float now=glutGet(GLUT_ELAPSED_TIME)*.001f,dt=std::min(.04f,now-lastTime);lastTime=now;timeNow+=dt;messageTime=std::max(0.f,messageTime-dt);
+        Audio::Update(dt);
         if(benchmarkFrames==0){bool focused=GetForegroundWindow()==WindowFromDC(wglGetCurrentDC());
             if(!focused)FirstLevel::ClearInput();FirstLevel::SetSprinting(focused&&(GetAsyncKeyState(VK_SHIFT)&0x8000)!=0);}
         if(!characterStudio)FirstLevel::Update(dt);firstLevelActive=FirstLevel::InForest();
@@ -904,7 +905,7 @@ void mouse(int button,int state,int x,int y) {
     if(button==GLUT_LEFT_BUTTON)FirstLevel::MouseButton(state==GLUT_DOWN,x,y,width,height);
 }
 void resize(int w,int h) {width=std::max(1,w);height=std::max(1,h);if(renderer)renderer->SetWindowSize(width,height);}
-void closeGame() {Monitoring::Stop();FirstLevel::Shutdown();delete renderer;renderer=nullptr;}
+void closeGame() {Monitoring::Stop();FirstLevel::Shutdown();Audio::Shutdown();delete renderer;renderer=nullptr;}
 int main(int argc,char** argv) {
     SetProcessDPIAware();
     benchmarkFrames=std::max(0,std::atoi(Performance::Environment("SG_BENCHMARK_FRAMES","0").c_str()));
@@ -921,6 +922,8 @@ int main(int argc,char** argv) {
     glDisable(GL_DEPTH_TEST);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     glutSetOption(GLUT_ACTION_ON_WINDOW_CLOSE,GLUT_ACTION_GLUTMAINLOOP_RETURNS);glutIgnoreKeyRepeat(1);
     configureVillage();reset();lastTime=glutGet(GLUT_ELAPSED_TIME)*.001f;
+    Audio::Initialize(Performance::Environment("SG_AUDIO",benchmarkFrames>0?"0":"1")!="0");
+    if(Performance::Environment("SG_WORLD_SELFTEST","0")=="1"||Performance::Environment("SG_AUDIO_SELFTEST","0")=="1")Audio::SelfTest();
     FirstLevel::Initialize();
     if(benchmarkFrames>0&&Performance::Environment("SG_BENCHMARK_SCENE","")!="village")messageTime=0;
     characterStudio=Performance::Environment("SG_CHARACTER_STUDIO","0")=="1";
