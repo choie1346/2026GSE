@@ -18,11 +18,7 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <Text Include="ReadMe.txt" />
-  </ItemGroup>
-  <ItemGroup>
     <None Include="GenerateShaderSources.ps1"><Filter>리소스 파일</Filter></None>
-    <None Include="SceneGraph.md"><Filter>리소스 파일</Filter></None>
     <ClInclude Include="ShaderSources.generated.h"><Filter>헤더 파일</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -33,6 +29,7 @@
       <Filter>헤더 파일</Filter>
     </ClInclude>
     <ClInclude Include="Actor.h" />
+    <ClInclude Include="Audio.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="Monitoring.h"><Filter>헤더 파일</Filter></ClInclude>
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="Profiler.h" />
@@ -50,6 +47,8 @@
       <Filter>소스 파일</Filter>
     </ClCompile>
     <ClCompile Include="RendererBatch.cpp" />
+    <ClCompile Include="Audio.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="StoryNarrative.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Monitoring.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Renderer.cpp">
       <Filter>소스 파일</Filter>

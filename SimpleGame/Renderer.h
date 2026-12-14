@@ -20,6 +20,7 @@
 class Renderer : public ActorClipTarget
 {
 public:
+    static constexpr int NameStoneFirst=44,NameStoneCount=3,VillageBell=47;
     void PushClipState() override;
     void SetClipRect(const ActorRect* rect,int width,int height) override;
     void PopClipState() override;
@@ -29,7 +30,7 @@ public:
     // Real 3D meshes composited in the world's existing painter order.
     void DrawCharacter(int kind,float x,float y,float scale=1.f,float yaw=0.f,float walk=0.f,float moving=0.f,float flash=0.f,bool studio=false,int variant=-1,int part=0);
     void DrawHouse(float x,float y,float scale=2.45f,int style=0,float yaw=-.78539816f);
-    void DrawEnvironment(int asset,float x,float y,float scale=1.f,float yaw=-.78539816f);
+    void DrawEnvironment(int asset,float x,float y,float scale=1.f,float yaw=-.78539816f,bool quiet=false);
     void DrawEnvironmentGround(int asset,float x,float y,float scale=1.f,float yaw=-.78539816f);
     void DrawVillager(int id,float x,float y,float scale,float yaw,float walk,float moving);
     void DrawCreature(int species,float x,float y,float scale,float yaw,float walk,float moving,float flash=0);
@@ -48,6 +49,7 @@ public:
     void DrawStaticGeometry(const std::string& key,float x,float y,const std::function<void()>& build);
     void ClearStaticGeometry();
     std::uint64_t FrameDrawCalls() const { return m_FrameDrawCalls; }
+    std::uint64_t FrameNumber() const { return m_FrameNumber; }
 	void SetMaterial(int material);
     float TextAdvance(wchar_t character);
 	void DrawShadow(float x, float y, float radius, float length);
@@ -61,16 +63,22 @@ public:
     void DrawGlow(float x,float y,float radius,float r,float g,float b,float strength=.2f);
     void DrawLitEllipse(float x,float y,float rx,float ry,float r,float g,float b,float a);
 	void DrawText(float x, float y, const wchar_t* text, float r, float g, float b, float a, float scale=1.f);
+    enum UiImage { TitleLogo, MenuButtons, TitleHelp, UiPanel, UiIcons, UiWidgets, UiTitles, UiImageCount };
+    void DrawUiImage(UiImage image,float x,float y,float width,float height,float v0=0,float v1=1,float tint=1);
+    void DrawUiRegion(UiImage image,float x,float y,float width,float height,float u0,float v0,float u1,float v1,float tint=1,float alpha=1);
+    void DrawUiPatch(UiImage image,float x,float y,float width,float height,float border,float u0=0,float v0=0,float u1=1,float v1=1,float tint=1);
 
 private:
+    GLuint m_UiImages[UiImageCount]{};
+    bool InitializeUiImages();
     struct CharacterMesh {
-        GLuint vao=0,vbo=0,ibo=0,paint=0,shadow[4]{};
-        int indices=0,groundIndices=0;
+        GLuint vao=0,vbo=0,ibo=0,paint=0,shadow[8]{};
+        int indices=0,groundIndices=0,quietIndices=0;
         float shoulder=1.36f,hip=.80f;
-        float shadowYaw[4]{1000.f,1000.f,1000.f,1000.f};
+        float shadowYaw[8]{1000.f,1000.f,1000.f,1000.f,1000.f,1000.f,1000.f,1000.f};
         float minX=0,minY=0,minZ=0,maxX=0,maxY=0,maxZ=0;
     };
-    static constexpr int EnvironmentCount=44,NpcCount=19,CreatureCount=7;
+    static constexpr int EnvironmentCount=48,NpcCount=19,CreatureCount=7;
     static constexpr int ActorCount=5+EnvironmentCount+NpcCount+CreatureCount;
     CharacterMesh m_Characters[ActorCount];
     std::vector<GLuint> m_VillagerPaints;

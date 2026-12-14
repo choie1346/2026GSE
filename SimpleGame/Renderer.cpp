@@ -1,6 +1,10 @@
 #include "stdafx.h"
 #define NOMINMAX
 #include <windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#pragma comment(lib,"windowscodecs.lib")
+#pragma comment(lib,"ole32.lib")
 #include <climits>
 #include <cmath>
 #include <cstring>
@@ -8,6 +12,7 @@
 #include <vector>
 #include "Renderer.h"
 #include "OpenWorld.h"
+#include "Story.h"
 #include "ShaderSources.generated.h"
 
 void Renderer::PushClipState() {
@@ -52,6 +57,7 @@ Renderer::~Renderer()
 {
     DestroyCharacters();
     Flush("shutdown");ClearStaticGeometry();
+    glDeleteTextures(UiImageCount,m_UiImages);
     for(auto& atlas:m_Atlases)glDeleteTextures(1,&atlas.texture);
     for(auto& frame:m_GpuFrames)if(frame.query[0])glDeleteQueries(6,frame.query);
     if(m_BatchVao)glDeleteVertexArrays(1,&m_BatchVao);
@@ -110,6 +116,7 @@ void Renderer::Initialize(int windowSizeX, int windowSizeY)
 	CreateVertexBufferObjects();
 	CreateSceneTarget();
     const bool charactersReady=InitializeCharacters();
+    const bool uiReady=InitializeUiImages();
     const char* required[] = {"u_Color","u_Origin","u_Time","u_Material","u_RenderScale","u_Model","u_ModelScale","u_Flame"};
     if(m_SolidRectShader) for(const char* name:required) {
         if(Uniform(m_SolidRectShader,name)<0) {
@@ -128,7 +135,7 @@ void Renderer::Initialize(int windowSizeX, int windowSizeY)
         glDeleteProgram(m_SolidRectShader);m_SolidRectShader=0;m_DrawShader=0;
     }
 
-	if (charactersReady && m_SolidRectShader > 0 && m_LakeShader > 0 && m_TextShader > 0 && m_PostProcessShader > 0 && m_SceneFramebuffer > 0 && m_VBORect > 0 && m_VBOTriangle > 0 && m_VBOFullscreen > 0)
+	if (uiReady && charactersReady && m_SolidRectShader > 0 && m_LakeShader > 0 && m_TextShader > 0 && m_PostProcessShader > 0 && m_SceneFramebuffer > 0 && m_VBORect > 0 && m_VBOTriangle > 0 && m_VBOFullscreen > 0)
 	{
 		m_Initialized = true;
         Performance::Profiler::Get().Metadata({{"opengl_vendor",reinterpret_cast<const char*>(glGetString(GL_VENDOR))},
@@ -149,7 +156,7 @@ void Renderer::Initialize(int windowSizeX, int windowSizeY)
     }
     else {
         if(Performance::Environment("SG_BENCHMARK_FRAMES","0")=="0")
-            MessageBoxW(nullptr,L"렌더링 초기화에 실패했습니다. 콘솔의 셰이더·Assets/Characters 오류를 확인해 주세요.",L"렌더링 오류",MB_OK|MB_ICONERROR);
+            MessageBoxW(nullptr,L"렌더링 초기화에 실패했습니다. 콘솔의 셰이더·Assets 오류를 확인하고 Build.ps1로 다시 빌드해 주세요.",L"렌더링 오류",MB_OK|MB_ICONERROR);
     }
 }
 
@@ -265,6 +272,7 @@ void Renderer::EndFrame(float timeSeconds)
 	glBindTexture(GL_TEXTURE_2D, m_SceneTexture);
 	glUniform1i(Uniform(m_PostProcessShader, "u_Scene"), 0);
 	glUniform1f(Uniform(m_PostProcessShader, "u_Time"), timeSeconds);
+    glUniform1i(Uniform(m_PostProcessShader,"u_Ending"),OpenWorld::InMayorHouse()?-1:Story::Get().World().mood);
     glUniform1i(Uniform(m_PostProcessShader,"u_Enabled"),m_Postprocess?1:0);
 	glUniform1i(Uniform(m_PostProcessShader,"u_Atmosphere"),m_Atmosphere&&!OpenWorld::InMayorHouse()?1:0);
 	glUniform2f(Uniform(m_PostProcessShader,"u_Camera"),m_CameraX,m_CameraY);
@@ -457,6 +465,65 @@ GLuint Renderer::CompileShaders(const char* vertexFile, const char* fragmentFile
     return program;
 }
 
+bool Renderer::InitializeUiImages()
+{
+    using Microsoft::WRL::ComPtr;
+    const HRESULT apartment=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+    if(FAILED(apartment)&&apartment!=RPC_E_CHANGED_MODE)return false;
+    bool ready=true;
+    { // Release WIC objects before balancing COM initialization.
+        ComPtr<IWICImagingFactory> factory;
+        ready=SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(factory.GetAddressOf())));
+        wchar_t executable[32768]{};GetModuleFileNameW(nullptr,executable,32768);
+        std::wstring folder=executable;folder.resize(folder.find_last_of(L"\\/"));
+        const wchar_t* names[]={L"moonlit-village-logo-v1.png",L"moonlit-menu-buttons-v1.png",L"moonlit-menu-help-v1.png",
+            L"moonlit-panel-v1.png",L"moonlit-icons-v1.png",L"moonlit-widgets-v1.png",L"moonlit-titles-v1.png"};
+        for(int i=0;ready&&i<UiImageCount;++i){
+            ComPtr<IWICBitmapDecoder> decoder;ComPtr<IWICBitmapFrameDecode> frame;ComPtr<IWICFormatConverter> converter;
+            const auto path=folder+L"/Assets/UI/"+names[i];UINT width=0,height=0;
+            ready=SUCCEEDED(factory->CreateDecoderFromFilename(path.c_str(),nullptr,GENERIC_READ,WICDecodeMetadataCacheOnLoad,&decoder))
+                &&SUCCEEDED(decoder->GetFrame(0,&frame))&&SUCCEEDED(frame->GetSize(&width,&height))
+                &&width>0&&height>0&&width<=4096&&height<=4096
+                &&SUCCEEDED(factory->CreateFormatConverter(&converter))
+                &&SUCCEEDED(converter->Initialize(frame.Get(),GUID_WICPixelFormat32bppRGBA,WICBitmapDitherTypeNone,nullptr,0,WICBitmapPaletteTypeCustom));
+            if(!ready){std::wcerr<<L"Cannot decode menu artwork: "<<path<<L"\n";break;}
+            std::vector<unsigned char> rgba(size_t(width)*height*4);
+            ready=SUCCEEDED(converter->CopyPixels(nullptr,width*4,UINT(rgba.size()),rgba.data()));
+            if(!ready)break;
+            glGenTextures(1,&m_UiImages[i]);glBindTexture(GL_TEXTURE_2D,m_UiImages[i]);
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,rgba.data());
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+            glGenerateMipmap(GL_TEXTURE_2D);m_UploadBytes+=rgba.size();
+        }
+    }
+    if(SUCCEEDED(apartment))CoUninitialize();
+    if(ready)std::cout<<"MENU_ARTWORK_READY: seven RGBA images decoded and cached\n";
+    return ready;
+}
+
+void Renderer::DrawUiImage(UiImage image,float x,float y,float width,float height,float v0,float v1,float tint)
+{DrawUiRegion(image,x,y,width,height,0,v0,1,v1,tint);}
+
+void Renderer::DrawUiRegion(UiImage image,float x,float y,float width,float height,float u0,float v0,float u1,float v1,float tint,float alpha)
+{
+    if(image<0||image>=UiImageCount||!m_UiImages[image]||width<=0||height<=0)return;
+    const auto texture=m_UiImages[image];++m_DrawRequests;
+    QueueTriangle({x,y,tint,tint,tint,alpha,u0,v1},{x+width,y,tint,tint,tint,alpha,u1,v1},{x+width,y+height,tint,tint,tint,alpha,u1,v0},texture);
+    QueueTriangle({x,y,tint,tint,tint,alpha,u0,v1},{x+width,y+height,tint,tint,tint,alpha,u1,v0},{x,y+height,tint,tint,tint,alpha,u0,v0},texture);
+    if(!m_Batching)Flush("image_batching_disabled");
+}
+
+void Renderer::DrawUiPatch(UiImage image,float x,float y,float width,float height,float border,float u0,float v0,float u1,float v1,float tint)
+{
+    const float edge=std::min(border,std::min(width,height)*.49f),du=(u1-u0)*.20f,dv=(v1-v0)*.20f;
+    const float xs[]={x,x+edge,x+width-edge,x+width},ys[]={y,y+edge,y+height-edge,y+height};
+    const float us[]={u0,u0+du,u1-du,u1},vs[]={v1,v1-dv,v0+dv,v0};
+    for(int row=0;row<3;++row)for(int col=0;col<3;++col)
+        DrawUiRegion(image,xs[col],ys[row],xs[col+1]-xs[col],ys[row+1]-ys[row],us[col],vs[row+1],us[col+1],vs[row],tint);
+}
+
 bool Renderer::EnsureTextFont()
 {
 	if (m_TextFont != NULL)
@@ -475,7 +542,7 @@ bool Renderer::EnsureTextFont()
 		0,
 		0,
 		0,
-		FW_NORMAL,
+		FW_BOLD,
 		FALSE,
 		FALSE,
 		FALSE,
@@ -484,7 +551,7 @@ bool Renderer::EnsureTextFont()
 		CLIP_DEFAULT_PRECIS,
 		ANTIALIASED_QUALITY,
 		DEFAULT_PITCH | FF_ROMAN,
-		L"Malgun Gothic");
+		L"Batang");
 
 	if (font == NULL)
 	{
