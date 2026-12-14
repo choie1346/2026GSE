@@ -5,8 +5,19 @@ import unittest
 import urllib.error
 import urllib.request
 
-from demo_sender import sample
 from server import Store, make_server
+
+
+def sample(world=1, sequence=1):
+    """Deterministic test input; never published by the actual game launcher."""
+    return {'schemaVersion': 1, 'type': 'world.snapshot', 'worldId': f'test-{world}',
+            'name': f'[테스트] 월드 {world}', 'sequence': sequence,
+            'villages': [{'id': 'village-1', 'name': '달빛 마을' if world == 1 else '숲의 마을',
+                          'status': 'normal' if world == 1 else 'warning', 'monsterCount': 8 + world,
+                          'npcs': [{'id': f'test-npc-{world}-{n}', 'name': name,
+                                    'state': ('idle', 'working', 'combat')[n],
+                                    'hp': 100 if n < 2 else 50, 'maxHp': 100}
+                                   for n, name in enumerate(('경비병', '상인', '정찰병'))]}]}
 
 
 def rich_sample(sequence=1):
@@ -131,7 +142,7 @@ class MonitorTests(unittest.TestCase):
                 self.assertEqual(response.status, 202)
             with urllib.request.urlopen(base + '/api/state') as response:
                 state = json.load(response)
-                self.assertEqual(state['worlds'][0]['worldId'], 'demo-1')
+                self.assertEqual(state['worlds'][0]['worldId'], 'test-1')
                 self.assertGreater(state['worlds'][0]['receivedAt'], 0)
             message = rich_sample(2)
             request = urllib.request.Request(base + '/api/messages', data=json.dumps(message, ensure_ascii=False).encode('utf-8'), headers={'Content-Type':'application/json'})

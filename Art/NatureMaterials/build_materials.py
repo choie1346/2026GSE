@@ -31,7 +31,6 @@ def main():
     with output.open('wb') as f:
         f.write(struct.pack('<5I',0x3154414e,1,512,512,len(layers)))
         for layer in layers:f.write(layer.tobytes())
-    (ROOT/'texture-prompt.txt').write_text(PROMPT,encoding='utf-8')
     print('NATURE_MATERIALS',len(layers),output.stat().st_size)
 
 

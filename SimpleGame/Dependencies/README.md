@@ -3,7 +3,6 @@
 The project links `Dependencies/$(Platform)` (`Win32` or `x64`) and copies
 `glew32.dll` and `freeglut.dll` next to the executable after each build.
 Do not mix architectures or rely on copies installed in Windows system folders.
-The legacy `.lib` files directly under `Dependencies` are not used by the project.
 
 - GLEW 2.1.0: official Windows release, matching the existing GLEW headers.
   [Archive](https://github.com/nigels-com/glew/releases/download/glew-2.1.0/glew-2.1.0-win32.zip)

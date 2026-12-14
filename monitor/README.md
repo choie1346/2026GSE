@@ -31,4 +31,4 @@ python monitor/test_game_connection.py --exe x64/Release/MoonlitOpenWorld.exe
 
 서버 검사는 잘못된 수치·상태·JSON의 거부, 이전 형식 호환, 한글 데이터와 로고 전송을 확인합니다. 실제 게임 연결 검사는 마을·숲·시작 화면·촌장 대화·기억 열람·최종 보스·두 엔딩의 8개 장면에서 실행합니다. `--output verification/monitor/native-snapshots.json`을 덧붙이면 검사용 실제 수신값을 저장합니다.
 
-`demo_sender.py`는 서버 단위 검사의 입력 데이터와 수동 모니터 시연에 사용하는 도구입니다. 실제 게임 연결 검사는 현재 실행 파일로 진행합니다.
+서버 단위 검사의 입력 데이터는 `test_monitor.py` 안에만 둡니다. 실제 게임 연결 검사와 모니터 실행은 현재 게임 실행 파일을 사용합니다.
