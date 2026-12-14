@@ -455,6 +455,9 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
         ClearInput();s.statsOpen=s.inventoryOpen=s.dead=false;s.level=1;s.vitality=0;s.hp=25;s.potions=3;s.points=2;
         for(auto size:{Point{960,640},Point{1600,1000},Point{2880,1659}}){
             int w=int(size.x),h=int(size.y);float ui=GameUI::Scale(w,h);
+            auto title=GameUI::PlayerNameBounds();
+            require(std::abs((title.w*ui)/(title.h*ui)-GameUI::HeadingAspect(10))<.00001f);
+            require(title.x>=89&&title.x+title.w<=338&&title.y>=-43&&title.y+title.h<=-4);
             auto click=[&](int slot){int x=int(w*.5f+(-226+slot*92+42)*ui),y=int(h-82*ui);
                 MouseButton(true,x,y,w,h);MouseButton(false,x,y,w,h);};
             s.hp=25;s.potions=3;
@@ -467,6 +470,7 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
         }
         KeyDown('c');KeyUp('c');KeyDown('2');KeyUp('2');require(s.maxHp()==112&&s.hp==112&&s.points==1);
         std::cout<<"HUD_INPUT_SELFTEST PASS: clickable slots at three resolutions, potion recovery/clamp/count, dialogs, vitality maximum HP\n";
+        std::cout<<"HUD_TITLE_ASPECT_SELFTEST PASS: original title artwork ratio at three resolutions, contained above health bar and beside portrait\n";
         for(auto size:{Point{960,640},Point{1600,1000},Point{2880,1659}}){
             int w=int(size.x),h=int(size.y);float ui=GameUI::Scale(w,h);
             auto click=[&](GameUI::Rect area){int x=int(w*.5f+(area.x+area.w*.5f)*ui),y=int(h*.5f-(area.y+area.h*.5f)*ui);MouseButton(true,x,y,w,h);MouseButton(false,x,y,w,h);};
@@ -544,7 +548,9 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
     if(scene=="records"){auto& story=Story::Get();story.phase=Story::Records;game->player=story.nodes[4].p;}
     if(scene=="footprints"){Story::Get().phase=Story::Footprints;game->player=Story::Get().nodes[9].p;}
     if(scene=="oath"){Story::Get().phase=Story::Oath;game->player=Story::Get().nodes[15].p;}
-    if(scene=="names"){Story::Get().phase=Story::Names;game->player=Story::Get().nodes[18].p;}
+    if(scene=="names"||scene=="names-lit"){auto& story=Story::Get();story.phase=Story::Names;game->player={story.nodes[19].p.x+.6f,story.nodes[19].p.y+1.5f};
+        if(scene=="names-lit"){story.Interact(story.nodes[18].p);story.Interact(story.nodes[20].p);}}
+    if(scene=="bell-front"||scene=="bell-back"){auto p=OpenWorld::VillageWorldPoint(OpenWorld::BellLayout());game->player={p.x+(scene=="bell-front"?.85f:-.85f),p.y+(scene=="bell-front"?.85f:-.85f)};}
     if(scene=="quest-log"){Story::Get().phase=Story::Names;Story::Get().panel=Story::Panel::Journal;}
     if(scene=="shop-reserve"||scene=="shop-budget-ready"){
         auto& story=Story::Get();story.phase=Story::Outfit;story.gold=scene=="shop-reserve"?72:78;
@@ -1077,21 +1083,25 @@ void buildScenery(State& s){
     for(size_t i=0;i<Story::Get().nodes.size();++i){auto& a=s.scene.Create(s.scenery,"StorySite",Story::Get().nodes[i].p);a.SetBounds({-85,-45,85,130});
         if(Story::Get().nodes[i].kind==Story::Kind::Footprint)a.layer=ActorLayer::Ground;
         a.onDraw=[i](Actor& a,const ActorDrawContext& c){auto& story=Story::Get();auto& node=story.nodes[i];
-            bool lit=node.taken&&((node.kind==Story::Kind::OathLight&&story.phase==Story::Oath)||(node.kind==Story::Kind::NameStone&&story.phase==Story::Names));
-            if(!story.Active(i)&&!lit)return;auto v=screen(a.WorldPosition(),c.camera);GameUI::Canvas ink{c.renderer,1,v.x,v.y};
-            c.renderer.DrawGlow(v.x,v.y+22,52,.45f,.83f,1,.22f);
+            bool stone=node.kind==Story::Kind::NameStone;
+            bool lit=node.taken&&(stone||(node.kind==Story::Kind::OathLight&&story.phase==Story::Oath));
+            if(!story.Active(i)&&!lit&&!stone)return;auto v=screen(a.WorldPosition(),c.camera);GameUI::Canvas ink{c.renderer,1,v.x,v.y};
+            c.renderer.DrawGlow(v.x,v.y+(stone?43.f:22.f),52,.45f,.83f,1,stone?(lit?.30f:.08f):.22f);
             if(node.kind==Story::Kind::Reed){ink.icon(-13,18,7);ink.icon(10,28,7);}
             else if(node.kind==Story::Kind::Record){ink.plate(-17,3,34,45,{.77f,.72f,.54f,1});for(int line=0;line<4;++line)ink.rect(-11,12+line*8.f,22,1.5f,{.33f,.34f,.30f,1});}
             else if(node.kind==Story::Kind::Footprint){for(int j=0;j<3;++j){float x=-14+j*12.f,y=(j%2?6.f:0);ink.ellipse(x,y,4,7,{.36f,.29f,.20f,.95f});ink.ellipse(x+1,y+9,4,3,{.36f,.29f,.20f,.95f});}}
             else if(node.kind==Story::Kind::Ribbon){ink.tri(-24,5,0,16,-24,30,{.25f,.56f,.84f,1});ink.tri(24,5,24,30,0,16,{.40f,.69f,.92f,1});ink.diamond(0,16,7,GameUI::Gold);}
             else if(node.kind==Story::Kind::LakeMemory){float bob=std::sin(c.time*1.8f)*4;ink.icon(0,23+bob,6);ink.ellipse(0,1,19,5,{.44f,.74f,.87f,.25f});}
-            else if(node.kind==Story::Kind::NameStone){ink.plate(-26,1,52,47,lit?GameUI::Gold:GameUI::Color{.38f,.47f,.49f,1});ink.center(0,15,i==18?L"엘":i==19?L"안":L"리",.72f,lit?GameUI::Ink:GameUI::Pale);}
+            else if(stone)c.renderer.DrawEnvironment(Renderer::NameStoneFirst+int(i)-18,v.x,v.y,1.15f,0);
             else if(node.kind==Story::Kind::OathLight){c.renderer.DrawEnvironment(30,v.x,v.y,.90f);if(lit)c.renderer.DrawFlame(v.x,v.y+83,.65f);ink.center(0,-19,node.name,.41f,lit?GameUI::Gold:GameUI::Muted);}
             else if(node.kind!=Story::Kind::Altar){c.renderer.DrawEnvironment(30,v.x,v.y,1.1f);}
         };
         auto kind=Story::Get().nodes[i].kind;
         if(kind==Story::Kind::Record||kind==Story::Kind::LakeRune||kind==Story::Kind::TempleRune||kind==Story::Kind::OathLight||kind==Story::Kind::NameStone){auto& floor=s.scene.Create(a,"StorySiteFloor");floor.layer=ActorLayer::Ground;floor.SetBounds({-85,-40,85,40});
-            floor.onDraw=[](Actor& a,const ActorDrawContext& c){auto v=screen(a.WorldPosition(),c.camera);c.renderer.DrawEnvironment(13,v.x,v.y,1.1f);};}
+            floor.onDraw=[i,kind](Actor& a,const ActorDrawContext& c){auto v=screen(a.WorldPosition(),c.camera);
+                if(kind==Story::Kind::NameStone)c.renderer.DrawEnvironmentGround(Renderer::NameStoneFirst+int(i)-18,v.x,v.y,1.15f,0);
+                else c.renderer.DrawEnvironment(13,v.x,v.y,1.1f);};}
+        if(kind==Story::Kind::NameStone){a.SetBounds({-95,-55,95,140});a.onShadow=[](Actor& a,const ActorDrawContext& c){auto v=screen(a.WorldPosition(),c.camera);c.renderer.DrawShadow(v.x,v.y,23,45);};}
     }
     auto& ambient=s.scene.Create(s.scenery,"Fireflies");ambient.layer=ActorLayer::Effect;ambient.ClearBounds();
     ambient.onDraw=[](Actor&,const ActorDrawContext& c){if(OpenWorld::InMayorHouse())return;for(int i=0;i<28;++i){

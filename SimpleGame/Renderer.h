@@ -20,6 +20,7 @@
 class Renderer : public ActorClipTarget
 {
 public:
+    static constexpr int NameStoneFirst=44,NameStoneCount=3,VillageBell=47;
     void PushClipState() override;
     void SetClipRect(const ActorRect* rect,int width,int height) override;
     void PopClipState() override;
@@ -76,7 +77,7 @@ private:
         float shadowYaw[4]{1000.f,1000.f,1000.f,1000.f};
         float minX=0,minY=0,minZ=0,maxX=0,maxY=0,maxZ=0;
     };
-    static constexpr int EnvironmentCount=44,NpcCount=19,CreatureCount=7;
+    static constexpr int EnvironmentCount=48,NpcCount=19,CreatureCount=7;
     static constexpr int ActorCount=5+EnvironmentCount+NpcCount+CreatureCount;
     CharacterMesh m_Characters[ActorCount];
     std::vector<GLuint> m_VillagerPaints;

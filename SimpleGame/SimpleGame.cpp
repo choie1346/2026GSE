@@ -643,11 +643,11 @@ void configureVillage() {
     villagePlayer.onShadow=[](Actor& a,const ActorDrawContext&){shadow(a.WorldPosition(),13,35);};
     villagePlayer.onDraw=[](Actor& a,const ActorDrawContext&){character(a.WorldPosition(),{.30f,.46f,.67f,1},20,true);};
     auto& bell=village.Create(villageWorld,"Bell",OpenWorld::ExpandVillage(Bell));
-    bell.SetBounds({-45,-45,70,80});
-    bell.onShadow=[](Actor& a,const ActorDrawContext&){shadow(a.WorldPosition(),24,60);};
-    bell.onDraw=[](Actor& a,const ActorDrawContext&){auto p=a.WorldPosition();auto s=screen(p);
-        box(p,48,25,10,{.50f,.51f,.47f,1});rect(s.x-19,s.y+34,6,63,{.34f,.29f,.22f,1});rect(s.x+19,s.y+34,6,63,{.34f,.29f,.22f,1});
-        rect(s.x,s.y+65,48,6,{.39f,.33f,.24f,1});ellipse(s.x,s.y+44,14,17,{.69f,.54f,.29f,1});ellipse(s.x,s.y+32,18,5,{.81f,.67f,.37f,1});};
+    bell.SetBounds(renderer->EnvironmentScreenBounds(Renderer::VillageBell,1.05f,0));
+    bell.onShadow=[](Actor& a,const ActorDrawContext&){shadow(a.WorldPosition(),41,88);};
+    bell.onDraw=[](Actor& a,const ActorDrawContext&){auto p=screen(a.WorldPosition());renderer->DrawEnvironment(Renderer::VillageBell,p.x,p.y,1.05f,0);};
+    auto& bellFloor=village.Create(bell,"BellTerrace");bellFloor.layer=ActorLayer::Ground;bellFloor.SetBounds({-90,-55,90,55});
+    bellFloor.onDraw=[](Actor& a,const ActorDrawContext&){auto p=screen(a.WorldPosition());renderer->DrawEnvironmentGround(Renderer::VillageBell,p.x,p.y,1.05f,0);};
     mayorRoom.visible=false;
     auto roomMesh=[](const char* name,int asset,V local,float scale,ActorLayer layer){
         auto offset=Renderer::EnvironmentOffset(local,RoomSize,RoomYaw);auto& a=village.Create(mayorRoom,name,offset);a.layer=layer;

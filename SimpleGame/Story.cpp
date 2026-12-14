@@ -260,7 +260,7 @@ Target Campaign::Goal(ActorPoint player)const{
         if(id==Mara&&!OpenWorld::InMayorHouse())return Target{OpenWorld::MayorDoor(),L"촌장님 집 · 현관",155,true};
         return Target{npc[id],name,112,true};};
     if(phase==Arrival)return person(Mara,L"마라 촌장");
-    if(phase==Bell)return {OpenWorld::VillageWorldPoint(OpenWorld::BellLayout()),L"광장의 종",82,true};
+    if(phase==Bell)return {OpenWorld::VillageWorldPoint(OpenWorld::BellLayout()),L"광장의 종",142,true};
     if(phase==Herbs){Target result;float best=1e9f;for(int i=0;i<3;++i)if(!herbTaken[i]){float d=std::hypot(herbPoints[i].x-player.x,herbPoints[i].y-player.y);if(d<best){best=d;result={herbPoints[i],L"달빛풀",64,true};}}return result;}
     if(phase==Missing)return person(Nia,L"니아");
     if(phase==Keepsake&&ribbonFound)return person(Nia,L"니아 · 리본 돌려주기");

@@ -118,6 +118,7 @@ bool Renderer::InitializeCharacters(){
         L"round-tree",L"pine",L"round-rock",L"angular-rock",L"stone-spire",L"shrub",L"grass-tuft",L"stone-path",L"grass-tile",L"dirt-tile",L"water-tile",
         L"village-well",L"ruin-arch",L"market-stall",L"park-bench",L"street-lantern",L"village-fountain",L"garden-pavilion",L"traders-cart",L"notice-board",L"windmill",L"flower-planter",L"village-gate",L"garden-fence",L"moon-shrine",L"storage-shed",L"broken-pillar",L"blacksmith-forge",L"herbalist-stall",L"memory-fountain",
         L"mayor-house",L"mayor-room-floor",L"mayor-room-walls",L"mayor-desk",L"mayor-bookshelf",L"mayor-chair",L"mayor-fireplace",L"mayor-exit",
+        L"name-stone-el",L"name-stone-an",L"name-stone-ri",L"village-bell",
         L"mara",L"toben",L"ilse",L"ren",L"nia",L"orin",L"sella",L"eda",L"don",L"juri",L"kade",L"mira",L"bora",L"yuna",L"hane",L"sori",L"iven",L"garan",L"bram",
         L"slime",L"wolf",L"moss-king",L"alpha-wolf",L"stone-warden",L"thorn-seer",L"final-guardian"};size_t bytes=0;
     static_assert(sizeof(names)/sizeof(names[0])==ActorCount,"Actor registry mismatch");
@@ -131,8 +132,9 @@ bool Renderer::InitializeCharacters(){
         auto& m=m_Characters[i];
         m.indices=int(asset.indices.size());m.shoulder=asset.shoulder;m.hip=asset.hip;
         // Walkable terraces belong to the ground pass, independently of the arch's anchor.
-        if(i==5+18||i==5+23){
-            const float floorHeight=i==5+18?.15f:.27f;
+        const bool relic=i>=5+NameStoneFirst&&i<=5+VillageBell;
+        if(i==5+18||i==5+23||relic){
+            const float floorHeight=relic?(i==5+VillageBell?.17f:.23f):i==5+18?.15f:.27f;
             std::vector<unsigned> ground,above;
             for(size_t k=0;k<asset.indices.size();k+=3){bool low=true;
                 for(int j=0;j<3;++j)low=low&&asset.vertices[asset.indices[k+j]].z<=floorHeight;

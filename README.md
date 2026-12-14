@@ -40,6 +40,8 @@ Windows에서 Visual Studio 2022의 **C++를 사용한 데스크톱 개발** 도
 
 ## UI와 사운드
 
+마을의 이름의 돌 ‘엘·안·리’와 광장의 종은 실제 3D 메시를 사용합니다. 석비 글자·금속 테두리와 종의 안쪽 벽·추·밧줄까지 모델링했으며, 낮은 받침과 몸체는 따로 그려 플레이어 앞뒤 가림을 맞췄습니다. 이름의 돌은 계속 배치되어 있고 조사한 돌에 빛이 켜집니다. [편집 원본과 재제작](Art/StoryRelics/README.md). 좌상단 ‘달빛의 여행자’는 이미지 원본 비율로 표시합니다.
+
 체력·경험치 HUD, 퀘스트 추적·기록, 스탯, 소지품, 상점, 대화·알림, 퍼즐, 보스 체력과 엔딩 창은 금색 식물 장식과 청록색 패널의 이미지 스킨을 공유합니다. 창 제목은 그린 한글 이미지, 수치와 본문은 굵은 바탕 글꼴로 표시합니다. 테두리는 모서리를 보존해 크기에 맞춰 그리며 PNG는 시작할 때 한 번만 읽습니다. [이미지 제작 프롬프트](Art/Brand/moonlit-internal-ui-v1.json).
 
 시작 화면·마을·숲·보스전·엔딩용 **배경음악 5곡**과 공격·명중·피격·발걸음·구매·획득·회복·문양·종·퀘스트·메뉴 등의 **효과음 15종**이 포함됩니다. 직접 작성한 선율과 악기 합성으로 제작했으며 외부 음원이나 샘플은 사용하지 않았습니다. 장소가 바뀌면 음악은 1.4초 동안 교차 전환되고, 효과음은 별도로 겹쳐 재생됩니다. WAV는 빌드 시 `Assets/Audio/`로 복사되므로 Python이나 네트워크 없이 재생됩니다.
@@ -60,6 +62,7 @@ Python 검사에는 `python -m pip install -r requirements-dev.txt`로 Pillow를
 
 ```powershell
 python verify_living_assets.py
+python verify_relic_assets.py
 python verify_atmosphere.py current --scenes village start-screen title-help quest-log footprints oath names --frames 100 --selftest
 ```
 

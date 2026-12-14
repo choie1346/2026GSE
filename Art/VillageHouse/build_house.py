@@ -188,7 +188,7 @@ def export(name='house',objects=None):
                         hit,_,_,distance=tree.ray_cast(p+n*.004,rot@ray,.20)
                         if hit is not None:occlusion+=1-distance/.20
                     ao_cache[key]=max(.48,1-occlusion/len(rays)*.65)
-                row=(*p,*n,*rgb,0,rough,ao_cache[key],float(obj.get('joint',0)))
+                row=(*p,*n,*rgb,bs.inputs['Metallic'].default_value,rough,ao_cache[key],float(obj.get('joint',0)))
                 if row not in cache:cache[row]=len(rows);rows.append(row)
                 indices.append(cache[row])
         bpy.data.meshes.remove(me)

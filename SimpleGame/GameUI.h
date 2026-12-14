@@ -11,6 +11,11 @@ struct Color {float r,g,b,a=1;};
 constexpr Color Ink{.035f,.055f,.11f,.93f},Gold{.91f,.77f,.47f,1},Pale{.93f,.96f,.94f,1},Muted{.68f,.79f,.81f,1};
 inline float Scale(int width,int height){return std::min(2.f,std::min(width/1280.f,height/800.f));}
 struct Rect {float x,y,w,h;bool contains(float a,float b)const{return a>=x&&a<=x+w&&b>=y&&b<=y+h;}};
+inline float HeadingTop(int row){const float top[]={91,69,53,32};return top[row];}
+inline float HeadingBottom(int row){const float bottom[]={232,205,187,163};return bottom[row];}
+inline float HeadingAspect(int index){return (.247f-.003f)*1536.f/(HeadingBottom(index/4)-HeadingTop(index/4));}
+inline Rect FitHeading(Rect box,int index){float aspect=HeadingAspect(index),h=std::min(box.h,box.w/aspect);return {box.x,box.y+(box.h-h)*.5f,h*aspect,h};}
+inline Rect PlayerNameBounds(){return FitHeading({89,-43,249,39},10);}
 inline Rect CloseButton(){return {370,220,36,30};}
 inline Rect StatButton(int row){return {292,90-row*96.f,88,40};}
 inline Rect InventorySlot(int slot){return {-134+(slot%4)*132.f,78-(slot/4)*118.f,112,102};}
@@ -53,8 +58,7 @@ struct Canvas {
     }
     void heading(float a,float b,float w,float h,int index){
         int row=index/4;float u=(index%4)*.25f;
-        const float top[]={91,69,53,32},bottom[]={232,205,187,163};
-        r.DrawUiRegion(Renderer::UiTitles,x+a*s,y+b*s,w*s,h*s,u+.003f,(row*256+top[row])/1024,u+.247f,(row*256+bottom[row])/1024);
+        r.DrawUiRegion(Renderer::UiTitles,x+a*s,y+b*s,w*s,h*s,u+.003f,(row*256+HeadingTop(row))/1024,u+.247f,(row*256+HeadingBottom(row))/1024);
     }
     void plate(float a,float b,float w,float h,Color color){
         tile(a,b,w,h,2,std::min(1.f,.70f+(color.r+color.g+color.b)*.17f));
@@ -84,7 +88,7 @@ inline void Player(Renderer& r,int width,int height,int hp,int maxHp,int level,i
     const float s=Scale(width,height);Canvas c{r,s,-width*.5f+22*s,height*.5f-22*s};
     c.panel(0,-126,356,126);c.sprite(13,-78,64,64,Renderer::UiIcons,3);
     c.plate(19,-91,52,23,{.18f,.22f,.31f,1});c.center(45,-85,L"Lv. "+std::to_wstring(level),.48f,Gold);
-    c.heading(79,-46,256,40,10);c.heart(95,-49,6,{.96f,.45f,.53f,1});
+    auto name=PlayerNameBounds();c.heading(name.x,name.y,name.w,name.h,10);c.heart(95,-49,6,{.96f,.45f,.53f,1});
     c.bar(110,-63,228,21,float(hp)/std::max(1,maxHp),hp*4<=maxHp?Color{.79f,.20f,.28f,1}:Color{.69f,.28f,.39f,1});
     c.center(224,-58,std::to_wstring(hp)+L" / "+std::to_wstring(maxHp),.44f);
     c.text(89,-88,L"EXP",.40f,Muted);c.bar(125,-88,213,8,level>=20?1.f:float(xp)/std::max(1,threshold),{.40f,.71f,.75f,1});
