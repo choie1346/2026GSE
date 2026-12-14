@@ -9,7 +9,67 @@ from demo_sender import sample
 from server import Store, make_server
 
 
+def rich_sample(sequence=1):
+    message = sample(1, sequence)
+    message['game'] = {
+        'mode': 'paused', 'panel': 'memory', 'paused': True,
+        'player': dict(hp=75, maxHp=100, level=1, xp=12, nextLevelXp=40, gold=58,
+                       potions=2, shards=3, weapon=1, x=-46.2, y=16.4, location='달빛마을', moving=False, running=False),
+        'campaign': dict(phase=3, quest=2, totalQuests=20, chapter='제1막 · 아름다운 마을', title='빈 의자의 이름',
+                         objective='니아와 대화하기', tasks=[dict(text='니아와 대화', value=0, total=1)]),
+        'records': dict(discovered=2, unread=1, latest='작은 종과 큰 종', reading='작은 종과 큰 종', page=2, pages=3),
+        'ending': dict(choice=-1, title='', support=1, required=3,
+                       pledges=[dict(name='마라 촌장', memory='어머니의 얼굴')],
+                       world=dict(dryFountain=False, dormantFlowers=False, bellSilent=False, freedSpirits=False)),
+        'combat': dict(kills=4, species=[dict(name='숲 슬라임', alive=9)],
+                       bosses=[dict(id='boss-6', name='망각의 수호자', state='sealed', pattern='', hp=1200,
+                                    maxHp=1200, stage=1, active=False, x=62.5, y=65.5)]),
+        'performance': dict(fps=61.5, frames=1234, drawCalls=129),
+        'audio': dict(music=.38, effects=.7, muted=False, available=True),
+    }
+    return message
+
+
 class MonitorTests(unittest.TestCase):
+    def test_rich_state_and_legacy_publishers(self):
+        store = Store()
+        message = rich_sample()
+        store.accept(message)
+        state = store.snapshot()['worlds'][0]['game']
+        self.assertEqual(state['records']['page'], 2)
+        self.assertEqual(state['ending']['pledges'][0]['memory'], '어머니의 얼굴')
+        self.assertEqual(state['combat']['bosses'][0]['hp'], 1200)
+        legacy = sample(2, 1)
+        store.accept(legacy)
+        self.assertNotIn('game', store.snapshot()['worlds'][1])
+
+    def test_invalid_game_data_preserves_last_snapshot(self):
+        store = Store()
+        store.accept(rich_sample())
+        mutations = [
+            lambda g: g.update(mode='unknown'),
+            lambda g: g.update(paused=1),
+            lambda g: g['player'].update(hp=True),
+            lambda g: g['player'].update(hp=101),
+            lambda g: g['player'].update(x=float('inf')),
+            lambda g: g['campaign'].update(quest=21),
+            lambda g: g['records'].update(unread=3),
+            lambda g: g['records'].update(page=4),
+            lambda g: g['ending'].update(support=2),
+            lambda g: g['ending']['world'].update(dryFountain='yes'),
+            lambda g: g['combat']['bosses'][0].update(hp=-1),
+            lambda g: g['combat']['bosses'].append(copy.deepcopy(g['combat']['bosses'][0])),
+            lambda g: g['performance'].update(fps=float('nan')),
+            lambda g: g['audio'].update(music=1.5),
+        ]
+        for mutate in mutations:
+            with self.subTest(mutation=mutate):
+                message = rich_sample(2)
+                mutate(message['game'])
+                with self.assertRaises(ValueError):
+                    store.accept(message)
+                self.assertEqual(store.snapshot()['worlds'][0]['sequence'], 1)
+
     def test_real_game_npc_without_health_and_talking(self):
         store = Store()
         message = sample(1, 1)
@@ -63,7 +123,7 @@ class MonitorTests(unittest.TestCase):
         thread.start()
         base = f'http://127.0.0.1:{server.server_port}'
         try:
-            for path in ('/', '/app.js'):
+            for path in ('/', '/app.js', '/brand-logo.png'):
                 with urllib.request.urlopen(base + path) as response:
                     self.assertEqual(response.status, 200)
             request = urllib.request.Request(base + '/api/messages', data=json.dumps(sample(1, 1)).encode(), headers={'Content-Type':'application/json'})
@@ -73,6 +133,12 @@ class MonitorTests(unittest.TestCase):
                 state = json.load(response)
                 self.assertEqual(state['worlds'][0]['worldId'], 'demo-1')
                 self.assertGreater(state['worlds'][0]['receivedAt'], 0)
+            message = rich_sample(2)
+            request = urllib.request.Request(base + '/api/messages', data=json.dumps(message, ensure_ascii=False).encode('utf-8'), headers={'Content-Type':'application/json'})
+            with urllib.request.urlopen(request) as response:
+                self.assertEqual(response.status, 202)
+            with urllib.request.urlopen(base + '/api/state') as response:
+                self.assertEqual(json.load(response)['worlds'][0]['game']['records']['reading'], '작은 종과 큰 종')
             for body in (b'{bad', b'null', b'[]'):
                 request = urllib.request.Request(base + '/api/messages', data=body, headers={'Content-Type':'application/json'})
                 with self.assertRaises(urllib.error.HTTPError) as caught:

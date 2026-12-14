@@ -16,6 +16,7 @@ inline float HeadingBottom(int row){const float bottom[]={232,205,187,163};retur
 inline float HeadingAspect(int index){return (.247f-.003f)*1536.f/(HeadingBottom(index/4)-HeadingTop(index/4));}
 inline Rect FitHeading(Rect box,int index){float aspect=HeadingAspect(index),h=std::min(box.h,box.w/aspect);return {box.x,box.y+(box.h-h)*.5f,h*aspect,h};}
 inline Rect PlayerNameBounds(){return FitHeading({89,-43,249,39},10);}
+inline Rect QuestHeadingBounds(){return FitHeading({15,-40,235,34},11);}
 inline Rect CloseButton(){return {370,220,36,30};}
 inline Rect StatButton(int row){return {292,90-row*96.f,88,40};}
 inline Rect InventorySlot(int slot){return {-134+(slot%4)*132.f,78-(slot/4)*118.f,112,102};}
@@ -134,7 +135,7 @@ inline float CampaignHeight(Renderer& r,const Story::Campaign& story){Canvas mea
 inline void CampaignQuest(Renderer& r,int width,int height,const Story::Campaign& story,const std::wstring& area){
     float s=Scale(width,height);auto rows=story.Tasks();float boxHeight=CampaignHeight(r,story);
     Canvas c{r,s,width*.5f-22*s-430*s,height*.5f-22*s};c.panel(0,-boxHeight,430,boxHeight);
-    c.heading(15,-40,235,34,11);c.fit(22,-54,290,story.Chapter(),.37f,Muted);c.text(327,-28,std::to_wstring(story.QuestNumber())+L" / 20",.43f,Gold);
+    auto heading=QuestHeadingBounds();c.heading(heading.x,heading.y,heading.w,heading.h,11);c.fit(22,-54,290,story.Chapter(),.37f,Muted);c.text(327,-28,std::to_wstring(story.QuestNumber())+L" / 20",.43f,Gold);
     c.sprite(17,-88,24,28,Renderer::UiIcons,13);c.fit(47,-85,355,story.Title(),.66f,Gold);
     c.bar(22,-100,386,5,story.Progress(),{.40f,.69f,.65f,1});
     float y=-133;for(size_t i=0;i<rows.size();++i){auto& row=rows[i];bool done=row.value>=row.total;

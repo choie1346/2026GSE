@@ -9,6 +9,7 @@
 #include <vector>
 #include <set>
 #include <queue>
+#include <chrono>
 #include "Dependencies/glew.h"
 #include "Dependencies/freeglut.h"
 #include "Renderer.h"
@@ -385,9 +386,10 @@ void interact() {
     else if(n>=0) {
         Person& p=people[n];
         p.talkingUntil=timeNow+Story::DialogueDuration;
+        ++p.talks;
         if(Story::Get().Talk(n))return;
         int line=stage>=3?2:(stage==0?0:1);
-        if(p.talks++%2&&stage<3) line=1-line;
+        if((p.talks-1)%2&&stage<3) line=1-line;
         say(std::wstring(p.name)+L"\n"+p.lines[line]);
         if(n==0&&stage==0)stage=1;
     } else if(dist(player,OpenWorld::ExpandVillage(Ruin))<2) say(L"이름이 지워진 기념비\n돌을 긁어낸 자리가 유난히 희다. 아직 돌가루가 남아 있다.");
@@ -871,17 +873,24 @@ void render() {
 }
 void monitorGame() {
     if(!Monitoring::Due())return;
+    auto game=FirstLevel::MonitorGame();
+    using Clock=std::chrono::steady_clock;static auto previous=Clock::now();static std::uint64_t previousFrames=0;
+    auto now=Clock::now();double seconds=std::chrono::duration<double>(now-previous).count();
+    game.frames=renderer->FrameNumber();game.drawCalls=renderer->FrameDrawCalls();
+    if(seconds>.05)game.fps=double(game.frames-previousFrames)/seconds;
+    previous=now;previousFrames=game.frames;
     Monitoring::Region town;
-    town.id="moonlit-village";town.name=Monitoring::Utf8(L"달빛 마을");town.active=!firstLevelActive;
+    town.id="moonlit-village";town.name=Monitoring::Utf8(L"달빛 마을");town.active=!FirstLevel::InForest()&&game.mode!="title";
     for(size_t i=0;i<people.size();++i){
         const auto& person=people[i];
         Monitoring::Npc npc;
         npc.id="villager-"+std::to_string(i);npc.name=Monitoring::Utf8(person.name);
-        npc.state=!person.IsEnabled()?"offline":(!firstLevelActive&&person.talkingUntil>timeNow)?"talking":"idle";
+        bool working=(i==Story::Smith&&game.panel=="blacksmith")||(i==Story::Orin&&game.panel=="herbalist");
+        npc.state=!person.IsEnabled()?"offline":person.talkingUntil>timeNow?"talking":person.strolling&&!game.paused?"moving":working?"working":"idle";
         auto position=person.WorldPosition();npc.x=position.x;npc.y=position.y;npc.talks=person.talks;
         town.npcs.push_back(npc);
     }
-    Monitoring::Submit({town,FirstLevel::MonitorRegion(firstLevelActive)});
+    Monitoring::Submit({town,FirstLevel::MonitorRegion(FirstLevel::InForest()&&game.mode!="title")},game);
 }
 void idle() {
     {PERF_SCOPE("gameplay.update");

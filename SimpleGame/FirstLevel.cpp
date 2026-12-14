@@ -466,6 +466,8 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
             auto title=GameUI::PlayerNameBounds();
             require(std::abs((title.w*ui)/(title.h*ui)-GameUI::HeadingAspect(10))<.00001f);
             require(title.x>=89&&title.x+title.w<=338&&title.y>=-43&&title.y+title.h<=-4);
+            auto quest=GameUI::QuestHeadingBounds();require(std::abs((quest.w*ui)/(quest.h*ui)-GameUI::HeadingAspect(11))<.00001f);
+            require(quest.x>=15&&quest.x+quest.w<=250&&quest.y>=-40&&quest.y+quest.h<=-6);
             auto click=[&](int slot){int x=int(w*.5f+(-226+slot*92+42)*ui),y=int(h-82*ui);
                 MouseButton(true,x,y,w,h);MouseButton(false,x,y,w,h);};
             s.hp=25;s.potions=3;
@@ -478,7 +480,7 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
         }
         KeyDown('c');KeyUp('c');KeyDown('2');KeyUp('2');require(s.maxHp()==112&&s.hp==112&&s.points==1);
         std::cout<<"HUD_INPUT_SELFTEST PASS: clickable slots at three resolutions, potion recovery/clamp/count, dialogs, vitality maximum HP\n";
-        std::cout<<"HUD_TITLE_ASPECT_SELFTEST PASS: original title artwork ratio at three resolutions, contained above health bar and beside portrait\n";
+        std::cout<<"HUD_TITLE_ASPECT_SELFTEST PASS: player and quest title artwork ratios at three resolutions, contained in their own header areas\n";
         for(auto size:{Point{960,640},Point{1600,1000},Point{2880,1659}}){
             int w=int(size.x),h=int(size.y);float ui=GameUI::Scale(w,h);
             auto click=[&](GameUI::Rect area){int x=int(w*.5f+(area.x+area.w*.5f)*ui),y=int(h*.5f-(area.y+area.h*.5f)*ui);MouseButton(true,x,y,w,h);MouseButton(false,x,y,w,h);};
@@ -1244,6 +1246,37 @@ Monitoring::Region MonitorRegion(bool active){
     }
     region.status=game->dead?"danger":attacking?"warning":"normal";
     return region;
+}
+Monitoring::Game MonitorGame(){
+    Monitoring::Game out;if(!game)return out;const auto& s=*game;const auto& story=Story::Get();
+    const char* panels[]={"none","blacksmith","herbalist","lake-puzzle","temple-puzzle","ending-choice","ending","journal","memory"};
+    out.panel=s.audioOpen?"sound-settings":s.statsOpen?"stats":s.inventoryOpen?"inventory":panels[int(story.panel)];
+    out.paused=s.titleScreen||s.dead||s.audioOpen||s.statsOpen||s.inventoryOpen||story.panel!=Story::Panel::None;
+    out.mode=s.titleScreen?"title":s.dead?"dead":story.phase==Story::Finished?"ending":out.paused?"paused":"playing";
+    out.player.hp=s.hp;out.player.maxHp=s.maxHp();out.player.level=s.level;out.player.xp=s.xp;out.player.nextLevelXp=s.threshold();
+    out.player.gold=story.gold;out.player.potions=s.potions;out.player.shards=s.shards;out.player.weapon=s.weapon;
+    out.player.x=s.player.x;out.player.y=s.player.y;out.player.moving=s.moving&&!out.paused;out.player.running=out.player.moving&&s.sprinting;
+    out.player.location=Monitoring::Utf8(OpenWorld::InMayorHouse()?L"촌장님의 집":s.player.x>=0?L"잔향의 숲":L"달빛마을");
+    out.phase=story.phase;out.quest=story.QuestNumber();out.chapter=Monitoring::Utf8(story.Chapter().c_str());out.title=Monitoring::Utf8(story.Title().c_str());out.objective=Monitoring::Utf8(story.Objective().c_str());
+    for(auto& task:story.Tasks())out.tasks.push_back({Monitoring::Utf8(task.text.c_str()),task.value,task.total});
+    out.memories=int(story.memories.size());out.unreadMemories=story.UnreadMemories();int unread=story.LatestUnread();
+    if(!story.memories.empty())out.latestMemory=Monitoring::Utf8(Story::MemoryTitle(story.memories[unread>=0?unread:int(story.memories.size())-1]));
+    if(story.panel==Story::Panel::Memory&&!story.memories.empty()){
+        auto id=story.memories[story.memoryIndex];out.readingMemory=Monitoring::Utf8(Story::MemoryTitle(id));out.memoryPage=story.memoryPage+1;out.memoryPages=int(Story::MemoryPages(id,story).size());}
+    out.support=story.support;out.ending=story.ending;if(story.ending>=0)out.endingTitle=Monitoring::Utf8(story.EndingTitle().c_str());
+    const int ids[]={Story::Mara,Story::Iven,Story::Nia,Story::Orin,Story::Sella};const wchar_t* names[]={L"마라 촌장",L"조사자 이벤",L"니아",L"약초꾼 오린",L"직조공 셀라"};
+    for(int i=0;i<5;++i)if(story.testimonies&(1u<<i))out.pledges.push_back({Monitoring::Utf8(names[i]),Monitoring::Utf8(Story::PledgeCost(ids[i]))});
+    auto world=story.World();out.dryFountain=world.dryFountain;out.dormantFlowers=world.dormantFlowers;out.bellSilent=world.bellSilent;out.freedSpirits=world.freedSpirits;
+    out.kills=s.kills;for(int species=0;species<7;++species)out.species.push_back({Monitoring::Utf8(Combat::Details(species).name),0});
+    for(const auto& enemy:s.enemies){bool active=enemy.IsEnabled()&&enemyActive(enemy)&&enemy.hp>0;
+        if(active)++out.species[enemy.species].alive;
+        if(enemy.role>=2&&!enemy.summoned){Monitoring::Boss boss;boss.id="boss-"+std::to_string(enemy.role);boss.name=Monitoring::Utf8(Combat::Details(enemy.species).name);
+            boss.hp=std::max(0,enemy.hp);boss.maxHp=enemy.maxHp;boss.stage=Combat::Enrage(enemy.species,enemy.hp,enemy.maxHp)+1;boss.active=active;
+            boss.x=enemy.p.x;boss.y=enemy.p.y;boss.state=enemy.hp<=0?"defeated":!active?"sealed":enemy.windup>0?"casting":s.player.x>=0&&distance(enemy.p,s.player)<15?"combat":"idle";
+            if(active&&enemy.windup>0)boss.pattern=Monitoring::Utf8(enemy.castLabel.c_str());out.bosses.push_back(boss);}
+    }
+    auto audio=Audio::GetSettings();out.musicVolume=audio.music;out.effectsVolume=audio.effects;out.muted=audio.muted;out.audioAvailable=audio.available;
+    return out;
 }
 bool InForest(){return game&&game->player.x>=0;}
 bool OnTitleScreen(){return game&&game->titleScreen;}

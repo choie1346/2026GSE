@@ -49,6 +49,7 @@ public:
     void DrawStaticGeometry(const std::string& key,float x,float y,const std::function<void()>& build);
     void ClearStaticGeometry();
     std::uint64_t FrameDrawCalls() const { return m_FrameDrawCalls; }
+    std::uint64_t FrameNumber() const { return m_FrameNumber; }
 	void SetMaterial(int material);
     float TextAdvance(wchar_t character);
 	void DrawShadow(float x, float y, float radius, float length);

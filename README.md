@@ -58,7 +58,7 @@ Windows에서 Visual Studio 2022의 **C++를 사용한 데스크톱 개발** 도
 - `SimpleGame/`: 현재 소스·셰이더·런타임 에셋과 필요한 GLEW/FreeGLUT 라이브러리.
 - `Art/`: 현재 모델의 Blender 원본, UI PNG·제작 프롬프트, 음원 제작 스크립트와 기록.
 - `tests/`: 현재 SceneGraph 테스트.
-- `monitor/`: 게임에 연결된 로컬 모니터 서버와 화면. [실행 안내](monitor/README.md).
+- `monitor/`: 플레이어·FPS·퀘스트·기억/엔딩·보스·NPC 상태를 확인하는 로컬 모니터 서버와 화면. [실행 안내](monitor/README.md).
 - `docs/`: 현재 스토리에 사용한 초기 기획서.
 
 ## 검사

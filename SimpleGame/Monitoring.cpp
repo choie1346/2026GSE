@@ -95,7 +95,7 @@ public:
         if(!enabled||Clock::now()<next)return false;
         next=Clock::now()+std::chrono::seconds(1);return true;
     }
-    void submit(const std::vector<Region>& regions){
+    void submit(const std::vector<Region>& regions,const Game& game){
         if(!enabled)return;
         auto now=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         sequence=(std::max)(sequence+1,std::uint64_t(now));
@@ -116,7 +116,27 @@ public:
             }
             out<<"]}";
         }
-        out<<"]}";
+        out<<"],\"game\":{"<<"\"mode\":"<<quoted(game.mode)<<",\"panel\":"<<quoted(game.panel)<<",\"paused\":"<<(game.paused?"true":"false");
+        const auto& p=game.player;
+        out<<",\"player\":{\"hp\":"<<p.hp<<",\"maxHp\":"<<p.maxHp<<",\"level\":"<<p.level<<",\"xp\":"<<p.xp<<",\"nextLevelXp\":"<<p.nextLevelXp
+           <<",\"gold\":"<<p.gold<<",\"potions\":"<<p.potions<<",\"shards\":"<<p.shards<<",\"weapon\":"<<p.weapon<<",\"x\":"<<p.x<<",\"y\":"<<p.y
+           <<",\"location\":"<<quoted(p.location)<<",\"moving\":"<<(p.moving?"true":"false")<<",\"running\":"<<(p.running?"true":"false")<<'}';
+        out<<",\"campaign\":{\"phase\":"<<game.phase<<",\"quest\":"<<game.quest<<",\"totalQuests\":"<<game.totalQuests<<",\"chapter\":"<<quoted(game.chapter)
+           <<",\"title\":"<<quoted(game.title)<<",\"objective\":"<<quoted(game.objective)<<",\"tasks\":[";
+        first=true;for(const auto& task:game.tasks){if(!first)out<<',';first=false;out<<"{\"text\":"<<quoted(task.text)<<",\"value\":"<<task.value<<",\"total\":"<<task.total<<'}';}out<<"]}";
+        out<<",\"records\":{\"discovered\":"<<game.memories<<",\"unread\":"<<game.unreadMemories<<",\"latest\":"<<quoted(game.latestMemory)
+           <<",\"reading\":"<<quoted(game.readingMemory)<<",\"page\":"<<game.memoryPage<<",\"pages\":"<<game.memoryPages<<'}';
+        out<<",\"ending\":{\"choice\":"<<game.ending<<",\"title\":"<<quoted(game.endingTitle)<<",\"support\":"<<game.support<<",\"required\":3,\"pledges\":[";
+        first=true;for(const auto& pledge:game.pledges){if(!first)out<<',';first=false;out<<"{\"name\":"<<quoted(pledge.name)<<",\"memory\":"<<quoted(pledge.memory)<<'}';}
+        out<<"],\"world\":{\"dryFountain\":"<<(game.dryFountain?"true":"false")<<",\"dormantFlowers\":"<<(game.dormantFlowers?"true":"false")
+           <<",\"bellSilent\":"<<(game.bellSilent?"true":"false")<<",\"freedSpirits\":"<<(game.freedSpirits?"true":"false")<<"}}";
+        out<<",\"combat\":{\"kills\":"<<game.kills<<",\"species\":[";first=true;
+        for(const auto& species:game.species){if(!first)out<<',';first=false;out<<"{\"name\":"<<quoted(species.name)<<",\"alive\":"<<species.alive<<'}';}
+        out<<"],\"bosses\":[";first=true;
+        for(const auto& boss:game.bosses){if(!first)out<<',';first=false;out<<"{\"id\":"<<quoted(boss.id)<<",\"name\":"<<quoted(boss.name)<<",\"state\":"<<quoted(boss.state)
+            <<",\"pattern\":"<<quoted(boss.pattern)<<",\"hp\":"<<boss.hp<<",\"maxHp\":"<<boss.maxHp<<",\"stage\":"<<boss.stage<<",\"active\":"<<(boss.active?"true":"false")<<",\"x\":"<<boss.x<<",\"y\":"<<boss.y<<'}';}out<<"]}";
+        out<<",\"performance\":{\"fps\":"<<game.fps<<",\"frames\":"<<game.frames<<",\"drawCalls\":"<<game.drawCalls<<'}';
+        out<<",\"audio\":{\"music\":"<<game.musicVolume<<",\"effects\":"<<game.effectsVolume<<",\"muted\":"<<(game.muted?"true":"false")<<",\"available\":"<<(game.audioAvailable?"true":"false")<<"}}}";
         {std::lock_guard<std::mutex> lock(mutex);pending=out.str();}
         changed.notify_one();
     }
@@ -136,6 +156,6 @@ std::string Utf8(const wchar_t* text){
 }
 void Start(){sender().start();}
 bool Due(){return sender().due();}
-void Submit(const std::vector<Region>& regions){sender().submit(regions);}
+void Submit(const std::vector<Region>& regions,const Game& game){sender().submit(regions,game);}
 void Stop(){sender().stop();}
 }

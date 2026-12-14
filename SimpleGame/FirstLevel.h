@@ -19,4 +19,5 @@ namespace FirstLevel {
     void SetSprinting(bool held);
     bool DismissPanels();
     Monitoring::Region MonitorRegion(bool active);
+    Monitoring::Game MonitorGame();
 }
