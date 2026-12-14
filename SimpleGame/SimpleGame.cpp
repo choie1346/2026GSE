@@ -824,7 +824,7 @@ std::vector<ActorPoint> VillageInteractionPoints(){
 }
 
 int benchmarkFrames=0;
-bool characterStudio=false,studioWalk=false;float studioYaw=.27f;int studioKind=-1,studioVariant=-1;
+bool characterStudioEnabled=false,characterStudio=false,studioWalk=false;float studioYaw=.27f;int studioKind=-1,studioVariant=-1;
 void drawCharacterStudio(){
     glClearColor(.35f,.54f,.74f,1);renderer->BeginFrame();renderer->SetZoom(1);renderer->SetWorld(0,0,timeNow);
     const wchar_t* names[]={L"주인공",L"촌장 마라",L"약초꾼",L"기사",L"마을 주민"};
@@ -911,7 +911,7 @@ void down(unsigned char key,int,int) {
     if(key==27){if(FirstLevel::DismissPanels())return;glutLeaveMainLoop();return;}
     if(key>='A'&&key<='Z')key+=32;
     if(FirstLevel::OnTitleScreen()){FirstLevel::KeyDown(key);return;}
-    if(key=='v'){characterStudio=!characterStudio;FirstLevel::ClearInput();return;}
+    if(key=='v'){if(characterStudioEnabled){characterStudio=!characterStudio;FirstLevel::ClearInput();}return;}
     if(characterStudio){if(key=='j')studioYaw-=.22f;if(key=='l')studioYaw+=.22f;if(key=='k')studioWalk=!studioWalk;if(key>='0'&&key<='5')studioKind=key-'1';return;}
     FirstLevel::KeyDown(key);
 }
@@ -943,17 +943,21 @@ int main(int argc,char** argv) {
     if(Performance::Environment("SG_WORLD_SELFTEST","0")=="1"||Performance::Environment("SG_AUDIO_SELFTEST","0")=="1")Audio::SelfTest();
     FirstLevel::Initialize();
     if(benchmarkFrames>0&&Performance::Environment("SG_BENCHMARK_SCENE","")!="village")messageTime=0;
-    characterStudio=Performance::Environment("SG_CHARACTER_STUDIO","0")=="1";
+    characterStudio=characterStudioEnabled=Performance::Environment("SG_CHARACTER_STUDIO","0")=="1";
     studioKind=std::atoi(Performance::Environment("SG_STUDIO_KIND","-1").c_str());
     studioVariant=std::atoi(Performance::Environment("SG_STUDIO_VARIANT","-1").c_str());
     studioYaw=std::strtof(Performance::Environment("SG_STUDIO_YAW",".27").c_str(),nullptr);
     studioWalk=Performance::Environment("SG_STUDIO_WALK","0")=="1";
     if(Performance::Environment("SG_CHARACTER_SELFTEST","0")=="1"){
-        bool previous=characterStudio;characterStudio=false;down('v',0,0);if(!characterStudio)return 2;
+        bool previous=characterStudio,previousEnabled=characterStudioEnabled;
+        characterStudioEnabled=characterStudio=false;down('v',0,0);down('V',0,0);if(characterStudio)return 2;
+        FirstLevel::KeyDown('c');FirstLevel::KeyUp('c');down('v',0,0);
+        if(characterStudio||FirstLevel::MonitorGame().panel!="stats")return 2;FirstLevel::DismissPanels();
+        characterStudioEnabled=true;down('v',0,0);if(!characterStudio)return 2;
         down('4',0,0);if(studioKind!=3)return 2;float oldYaw=studioYaw;down('l',0,0);if(studioYaw<=oldYaw)return 2;
         down('k',0,0);if(!studioWalk)return 2;down('v',0,0);if(characterStudio)return 2;
-        characterStudio=previous;studioKind=-1;studioYaw=.27f;studioWalk=false;
-        std::cout<<"CHARACTER_INPUT_SELFTEST PASS: V, selection, rotation, walking, return to game\n";
+        characterStudio=previous;characterStudioEnabled=previousEnabled;studioKind=-1;studioYaw=.27f;studioWalk=false;
+        std::cout<<"CHARACTER_INPUT_SELFTEST PASS: normal V/Shift+V blocked including stats panel; explicitly enabled studio selection, rotation, walking and return\n";
     }
     firstLevelActive=FirstLevel::InForest();
     Monitoring::Start();monitorGame();

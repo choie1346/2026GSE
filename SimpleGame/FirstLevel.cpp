@@ -906,6 +906,13 @@ void summon(State& s,const Enemy& boss,int species){
     int alive=0;for(auto& e:s.enemies)if(e.summoned&&e.hp>0&&e.ownerRole==boss.role)++alive;if(alive>=4)return;
     for(int i=0;i<2;++i){Point p{boss.home.x+(i?2.f:-2.f),boss.home.y+1.5f};if(!canStand(s,p))continue;Enemy add;add.summoned=true;add.ownerRole=boss.role;add.species=species;add.p=add.home=p;add.hp=add.maxHp=Combat::Details(species).hp;add.cooldown=1.2f;s.enemies.push_back(add);}
 }
+void pruneSummons(State& s){
+    // Remove only after scene updates finish: attacks and AI may hold enemy references.
+    for(auto it=s.enemies.begin();it!=s.enemies.end();){
+        if(it->summoned&&(it->hp<=0||!Story::Get().EnemyActive(it->ownerRole)))it=s.enemies.erase(it);
+        else ++it;
+    }
+}
 void scheduleAttack(State& s,Enemy& e){
     auto stats=Combat::Details(e.species);int rage=Combat::Enrage(e.species,e.hp,e.maxHp);float warning=rage==2?.70f:rage?.82f:1.f;
     e.aim=s.player;int pattern=e.action++%(e.species==Combat::FinalGuardian?6:e.role>=2?4:e.species==Combat::Wolf?3:2);
@@ -994,6 +1001,19 @@ void combatSelfTest(State& s){
     restart(s);s.player=Story::HuntCenter(1);auto& enemy=s.enemies[0];enemy.role=0;enemy.summoned=false;enemy.species=Combat::Slime;enemy.hp=1;enemy.p={s.player.x+.7f,s.player.y};s.direction={1,0};int beforeXp=s.totalXp;attack(s);
     require(s.totalXp==beforeXp+Combat::Details(Combat::Slime).xp&&Combat::Details(Combat::Slime).xp<20);int awarded=s.totalXp;pickup(s);require(s.totalXp==awarded);
     s.hazards.clear();hazard(s,Combat::Circle,s.player,s.player,2,0,.5f,.3f,20);s.statsOpen=true;float age=s.hazards[0].age;simulate(.04f);require(s.hazards[0].age==age);s.statsOpen=false;
+    restart(s);story.phase=Story::Watchers;s.player=Story::HuntCenter(3);s.direction={1,0};s.invulnerable=100;
+    Enemy* summoner=nullptr;for(auto& e:s.enemies)if(e.role==3)summoner=&e;require(summoner!=nullptr);
+    const auto baseline=s.enemies.size();context="summon lifecycle through real attacks and scene updates";
+    for(int wave=0;wave<10;++wave){
+        summon(s,*summoner,Combat::Wolf);require(s.enemies.size()>baseline);
+        for(auto& e:s.enemies)if(e.summoned){e.hp=1;e.p={s.player.x+.7f,s.player.y};}
+        int xp=s.totalXp,gold=story.gold;auto drops=s.drops.size();s.attackCooldown=0;attack(s);Update(.016f);
+        require(s.enemies.size()==baseline&&s.totalXp==xp&&story.gold==gold&&s.drops.size()==drops);
+        require(summoner->hp>0&&summoner->Parent()!=nullptr);
+    }
+    summon(s,*summoner,Combat::Wolf);require(s.enemies.size()>baseline);story.phase=Story::SealCraft;Update(.016f);
+    require(s.enemies.size()==baseline);
+    std::cout<<"SUMMON_LIFECYCLE_SELFTEST PASS: ten killed waves removed from scene, no rewards, original enemies preserved, surviving summons removed when owner encounter ends\n";
     std::cout<<"COMBAT_SELFTEST PASS: seven species, four unique mid bosses, final boss phases, safe ring/cone/beam regions, warning damage timing, one hit per hazard, safe dash endpoints, automatic reduced XP, pause\n";
     restart(s);
 }
@@ -1303,7 +1323,7 @@ void soundFrame(State& s,float dt){
 void Update(float dt){if(game){
     auto& s=*game;s.noticeTimer=std::max(0.f,s.noticeTimer-dt);
     if(s.titleScreen||s.audioOpen){s.time+=dt;s.moving=false;OpenWorld::SetVillagePaused(true);soundFrame(s,dt);return;}
-    OpenWorld::SetVillagePaused(s.statsOpen||s.inventoryOpen||s.dead||Story::Get().panel!=Story::Panel::None);s.scene.Update(dt);auto& story=Story::Get();
+    OpenWorld::SetVillagePaused(s.statsOpen||s.inventoryOpen||s.dead||Story::Get().panel!=Story::Panel::None);s.scene.Update(dt);pruneSummons(s);auto& story=Story::Get();
     if(story.pendingXp){int reward=story.pendingXp;story.pendingXp=0;addXp(s,reward);}
     if(!story.message.empty()){say(s,story.message);story.message.clear();}
     Point camera=OpenWorld::ViewCamera(s.player);OpenWorld::SyncVillage(s.player,camera,s.walk,s.moving);soundFrame(s,dt);

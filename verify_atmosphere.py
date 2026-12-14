@@ -31,7 +31,8 @@ for scene in args.scenes:
                SG_SEED="12345", SG_VSYNC="0", SG_MONITOR="0", SG_PROFILE="2",
                SG_PROFILE_FRAME_STRIDE=str(args.stride), SG_PROFILE_PATH=str(profile),
                SG_CAPTURE_PATH=str(out / f"{scene}.ppm"),
-               SG_WORLD_SELFTEST="1" if args.selftest and scene == "village" else "0")
+               SG_WORLD_SELFTEST="1" if args.selftest and scene == "village" else "0",
+               SG_CHARACTER_SELFTEST="1" if args.selftest and scene == "village" else "0")
     if args.selftest and scene == "village":
         env["SG_LAYOUT_REPORT_PATH"] = str((out / "layout.json").relative_to(root))
     if args.quality:
@@ -69,6 +70,8 @@ for scene in args.scenes:
         assert "LIVING_VILLAGE_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
         assert "MAYOR_HOUSE_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
         assert "COMBAT_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
+        assert "SUMMON_LIFECYCLE_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
+        assert "CHARACTER_INPUT_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
         assert "CAMERA_COLLISION_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
         assert "TITLE_INPUT_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
         assert "SUPPLIES_DIALOGUE_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
