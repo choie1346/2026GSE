@@ -21,14 +21,3 @@ python monitor/launch_game.py
 게임이 약 1초 간격으로 상태를 보내고 화면도 1초마다 갱신합니다. FPS는 직전 송신 이후 렌더링한 프레임의 평균이며 첫 송신은 `측정 중`으로 표시합니다. 시작 화면·메뉴·엔딩을 구분하고, 시뮬레이션이 멈춘 동안 NPC를 이동 중으로 표시하지 않습니다. NPC 등록 수에는 비활성 주민도 포함되고 주민의 체력은 `null`로 유지합니다.
 
 마지막 수신 후 10초가 지나거나 서버 연결이 끊기면 마지막 수신값임을 표시합니다. 서로 다른 `SG_WORLD_ID`로 보낸 월드는 월드 선택에서 구분할 수 있습니다. 이전 schemaVersion 1의 NPC·지역 전용 송신도 계속 받을 수 있으며, 상세 게임 데이터가 없다는 안내를 표시합니다. 업데이트 후 실행 중이던 서버와 게임은 종료하고 실행 파일을 다시 열어 주세요.
-
-## 검사
-
-```powershell
-python -m unittest discover -s monitor -p test_monitor.py
-python monitor/test_game_connection.py --exe x64/Release/MoonlitOpenWorld.exe
-```
-
-서버 검사는 잘못된 수치·상태·JSON의 거부, 이전 형식 호환, 한글 데이터와 로고 전송을 확인합니다. 실제 게임 연결 검사는 마을·숲·시작 화면·촌장 대화·기억 열람·최종 보스·두 엔딩의 8개 장면에서 실행합니다. `--output verification/monitor/native-snapshots.json`을 덧붙이면 검사용 실제 수신값을 저장합니다.
-
-서버 단위 검사의 입력 데이터는 `test_monitor.py` 안에만 둡니다. 실제 게임 연결 검사와 모니터 실행은 현재 게임 실행 파일을 사용합니다.

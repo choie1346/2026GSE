@@ -210,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/api/state':
             self.respond(200, self.server.store.snapshot())
         elif self.path == '/brand-logo.png':
-            self.respond(200, (ROOT.parent / 'Art/Brand/moonlit-village-logo-v1.png').read_bytes(), 'image/png')
+            self.respond(200, (ROOT.parent / 'SimpleGame/Assets/UI/moonlit-village-logo-v1.png').read_bytes(), 'image/png')
         elif self.path in ('/', '/index.html', '/app.js'):
             filename = 'app.js' if self.path == '/app.js' else 'index.html'
             mime = 'text/javascript' if filename.endswith('.js') else 'text/html'

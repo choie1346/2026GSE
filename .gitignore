@@ -14,8 +14,6 @@ __pycache__/
 *.tlog/
 *.log
 *.bak
-*.blend1
-*.blend2
 /x64/
 /x86/
 /Debug/
@@ -23,25 +21,5 @@ __pycache__/
 /SimpleGame/x64/
 /SimpleGame/Debug/
 /SimpleGame/Release/
-/tests/x64/
-/tests/Debug/
-/tests/Release/
 /verification/
 performance*.jsonl*
-
-# Generated art exports. Canonical .blend files and input images remain tracked.
-*.glb
-*-stats.json
-/Art/CeramicVillage/*.png
-/Art/Characters-SD/textures/
-/Art/Characters-SD/hero-directions/
-/Art/Characters-SD/villager-variants/
-/Art/Characters-SD/blender-lineup.png
-/Art/LivingWorld/Original-NPC-Styles/*.png
-/Art/VillageHouse/house-preview.png
-/Art/NatureMaterials/grass.png
-/Art/NatureMaterials/soil.png
-/Art/NatureMaterials/stone.png
-/Art/NatureMaterials/bark.png
-/Art/NatureMaterials/leaves.png
-/Art/NatureMaterials/water.png
