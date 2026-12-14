@@ -196,6 +196,7 @@
     <ClCompile Include="Audio.cpp" />
     <ClCompile Include="FirstLevel.cpp" />
     <ClCompile Include="Story.cpp" />
+    <ClCompile Include="StoryNarrative.cpp" />
     <ClCompile Include="ModelCache.cpp" />
     <ClCompile Include="SimpleGame.cpp" />
     <ClCompile Include="stdafx.cpp">

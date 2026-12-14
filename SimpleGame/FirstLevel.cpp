@@ -170,6 +170,7 @@ void combatSelfTest(State& s);
 void cameraSelfTest(State& s);
 void titleSelfTest(State& s);
 void audioUiSelfTest(State& s);
+void narrativeUiSelfTest(State& s);
 void suppliesAndDialogueSelfTest(State& s);
 void updateHazards(State& s,float dt);
 void scheduleAttack(State& s,Enemy& e);
@@ -341,6 +342,13 @@ void sell(State& s){
 bool campaignKey(State& s,unsigned char key){
     auto& story=Story::Get();using Story::Panel;
     if(story.panel==Panel::None)return false;
+    if(story.panel==Panel::Memory){
+        if(key=='k')story.CloseMemories();
+        else if(key=='['||key==']')story.SelectMemory(key==']'?1:-1);
+        else if(key==8)story.TurnMemory(-1);
+        else if(key==13||key==' '||key=='e')story.ReadNext();
+        Audio::Play(Audio::Effect::Click);ClearInput();return true;
+    }
     s.mouseAttack=false;
     if(story.panel==Panel::Journal&&(key=='['||key==']')){int page=story.journalPage<0?(story.QuestNumber()-1)/5:story.journalPage;story.journalPage=std::max(0,std::min(3,page+(key==']'?1:-1)));return true;}
     if(story.panel==Panel::LakePuzzle||story.panel==Panel::TemplePuzzle){
@@ -352,7 +360,7 @@ bool campaignKey(State& s,unsigned char key){
     else if(story.panel==Panel::LakePuzzle&&key>='1'&&key<='3')story.Rune(key-'1');
     else if(story.panel==Panel::TemplePuzzle){if(key>='1'&&key<='3')story.Turn(key-'1');if(key==13)story.SubmitTemple();}
     else if(story.panel==Panel::EndingChoice&&key>='1'&&key<='4')story.Choose(key-'1');
-    else if(story.panel==Panel::Ending&&key==13){story.panel=Panel::None;ClearInput();}
+    else if(story.panel==Panel::Ending&&key==13){story.NextEnding();ClearInput();}
     return true;
 }
 Point screen(Point p,Point camera){Point v=iso(p);return {v.x-camera.x,v.y-camera.y};}
@@ -451,7 +459,7 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
         OpenWorld::MayorHouseSelfTest();
         OpenWorld::VillageLivingSelfTest();
         OpenWorld::VillageQuestSelfTest();
-        Story::SelfTest();combatSelfTest(s);campaignIntegrationTest(s);
+        Story::SelfTest();Story::NarrativeSelfTest();combatSelfTest(s);campaignIntegrationTest(s);
         ClearInput();s.statsOpen=s.inventoryOpen=s.dead=false;s.level=1;s.vitality=0;s.hp=25;s.potions=3;s.points=2;
         for(auto size:{Point{960,640},Point{1600,1000},Point{2880,1659}}){
             int w=int(size.x),h=int(size.y);float ui=GameUI::Scale(w,h);
@@ -486,10 +494,11 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
                 require(std::abs(marker.p.x)<w*.5f&&std::abs(marker.p.y)<h*.5f);}
         }
         std::cout<<"PANELS_INPUT_SELFTEST PASS: stat allocation/empty points, potion use/clamp/empty, selection, close, click blocking, marker bounds at three sizes\n";
-        cameraSelfTest(s);titleSelfTest(s);audioUiSelfTest(s);suppliesAndDialogueSelfTest(s);
+        cameraSelfTest(s);titleSelfTest(s);audioUiSelfTest(s);narrativeUiSelfTest(s);suppliesAndDialogueSelfTest(s);
         std::cout<<"OPEN_WORLD_SELFTEST PASS: 12 seeds, continuous round trips, expanded forest roads and village districts, boundary collision, spawn clearance, persistent inventory"<<std::endl;
         restart(s);
     }
+    if(Performance::Environment("SG_NARRATIVE_SELFTEST","0")=="1"){Story::NarrativeSelfTest();narrativeUiSelfTest(*game);}
     auto scene=Performance::Environment("SG_BENCHMARK_SCENE","");
     if(scene=="forest")game->player=Camp;
     auto facing=Performance::Environment("SG_FACING","");
@@ -541,8 +550,8 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
     }
     if(scene=="boss-quest")Story::Get().phase=Story::Watchers;
     if(scene=="npc-lineup")game->npcGallery=true;
-    if(scene=="ending-choice"||scene=="ending"){auto& story=Story::Get();story.phase=Story::Decision;story.support=5;game->player=story.nodes[8].p;story.Interact(game->player);if(scene=="ending")story.Choose(3);}
-    if(scene=="ending-stop"||scene=="ending-keep"||scene=="ending-release"){auto& story=Story::Get();story.phase=Story::Decision;story.support=5;game->player=story.nodes[8].p;story.Interact(game->player);story.Choose(scene=="ending-stop"?0:scene=="ending-keep"?1:2);}
+    if(scene=="ending-choice"||scene=="ending"){auto& story=Story::Get();story.phase=Story::Decision;story.support=5;story.testimonies=31;game->player=story.nodes[8].p;story.Interact(game->player);if(scene=="ending")story.Choose(3);}
+    if(scene=="ending-stop"||scene=="ending-keep"||scene=="ending-release"){auto& story=Story::Get();story.phase=Story::Decision;story.support=5;story.testimonies=31;game->player=story.nodes[8].p;story.Interact(game->player);story.Choose(scene=="ending-stop"?0:scene=="ending-keep"?1:2);}
     if(scene=="journal"){auto& story=Story::Get();story.phase=Story::Council;story.panel=Story::Panel::Journal;}
     if(scene=="reeds"){auto& story=Story::Get();story.phase=Story::Reeds;game->player=story.nodes[1].p;}
     if(scene=="records"){auto& story=Story::Get();story.phase=Story::Records;game->player=story.nodes[4].p;}
@@ -555,6 +564,14 @@ void Initialize(){if(game)return;game.reset(new State);auto seed=Performance::En
     if(scene=="shop-reserve"||scene=="shop-budget-ready"){
         auto& story=Story::Get();story.phase=Story::Outfit;story.gold=scene=="shop-reserve"?72:78;
         game->player=story.npc[Story::Smith];story.Talk(Story::Smith);
+    }
+    if(scene=="memory-rules"||scene=="memory-mayor"||scene=="memory-boss"||scene=="memory-name"){
+        auto& story=Story::Get();story.Remember(scene=="memory-rules"?Story::Memory::War:scene=="memory-mayor"?Story::Memory::Mayor:scene=="memory-boss"?Story::Memory::Watch:Story::Memory::RestoredName);story.OpenMemories();}
+    if(scene=="memory-costs"){auto& story=Story::Get();story.phase=Story::Decision;story.testimonies=31;story.support=5;story.panel=Story::Panel::EndingChoice;}
+    if(scene=="after-stop"||scene=="after-keep"||scene=="after-release"||scene=="after-share"){
+        auto& story=Story::Get();story.phase=Story::Decision;story.testimonies=31;story.support=5;story.panel=Story::Panel::EndingChoice;
+        story.Choose(scene=="after-stop"?0:scene=="after-keep"?1:scene=="after-release"?2:3);story.panel=Story::Panel::None;
+        auto p=story.nodes[8].p;game->player={p.x+.7f,p.y+.7f};game->noticeTimer=0;
     }
     if(scene=="echoes"){Story::Get().phase=Story::Echoes;auto center=Story::HuntCenter(1);game->player={center.x-3,center.y};game->weapon=1;}
     if(!scene.empty()&&scene!="village")game->noticeTimer=0;
@@ -575,6 +592,9 @@ void KeyDown(unsigned char key){
     if(s.audioOpen){auto v=Audio::GetSettings();if(key=='1')Audio::SetMusicVolume(v.music-.1f);if(key=='2')Audio::SetMusicVolume(v.music+.1f);
         if(key=='3')Audio::SetEffectsVolume(v.effects-.1f);if(key=='4'){Audio::SetEffectsVolume(v.effects+.1f);Audio::Play(Audio::Effect::Click);}return;}
     if(s.titleScreen){if(key==13||key==' ')startAdventure(s);return;}
+    if(key=='k'&&!s.dead){auto& story=Story::Get();if(story.panel==Story::Panel::Memory)story.CloseMemories();
+        else if(story.panel==Story::Panel::None||story.panel==Story::Panel::Journal){s.statsOpen=s.inventoryOpen=false;if(!story.OpenMemories())say(s,L"아직 발견한 기억이 없습니다.");}
+        ClearInput();return;}
     if(s.held[key])return;s.held[key]=true;
     if(campaignKey(s,key))return;
     if(key=='r'){
@@ -597,7 +617,7 @@ void KeyDown(unsigned char key){
 void KeyUp(unsigned char key){if(game)game->held[key]=false;}
 void ClearInput(){if(game){std::fill(std::begin(game->held),std::end(game->held),false);game->mouseAttack=false;game->moving=game->sprinting=false;}}
 void SetSprinting(bool held){if(game)game->sprinting=held&&!game->titleScreen&&!game->audioOpen;}
-bool DismissPanels(){if(game&&game->audioOpen){game->audioOpen=false;ClearInput();Audio::Play(Audio::Effect::Close);return true;}if(game&&game->titleScreen&&game->titleHelp){game->titleHelp=false;return true;}if(!game||(!game->statsOpen&&!game->inventoryOpen&&Story::Get().panel==Story::Panel::None))return false;game->statsOpen=game->inventoryOpen=false;Story::Get().panel=Story::Panel::None;ClearInput();return true;}
+bool DismissPanels(){if(game&&Story::Get().panel==Story::Panel::Memory&&!game->audioOpen){Story::Get().CloseMemories();ClearInput();return true;}if(game&&game->audioOpen){game->audioOpen=false;ClearInput();Audio::Play(Audio::Effect::Close);return true;}if(game&&game->titleScreen&&game->titleHelp){game->titleHelp=false;return true;}if(!game||(!game->statsOpen&&!game->inventoryOpen&&Story::Get().panel==Story::Panel::None))return false;game->statsOpen=game->inventoryOpen=false;Story::Get().panel=Story::Panel::None;ClearInput();return true;}
 void MouseMove(int x,int y,int width,int height){
     if(!game||!game->titleScreen)return;
     float ui=GameUI::Scale(width,height),px=(x-width*.5f)/ui,py=(height*.5f-y)/ui;
@@ -620,10 +640,21 @@ void MouseButton(bool pressed,int x,int y,int width,int height){
     if(s.titleScreen){s.mouseAttack=false;if(pressed){float ui=GameUI::Scale(width,height),px=(x-width*.5f)/ui,py=(height*.5f-y)/ui;
         if(GameUI::StartButton().contains(px,py))startAdventure(s);else if(GameUI::TitleHelpButton().contains(px,py))s.titleHelp=!s.titleHelp;}return;}
     auto& story=Story::Get();using Story::Panel;
+    if(story.panel==Panel::None&&!s.statsOpen&&!s.inventoryOpen&&!s.dead&&story.UnreadMemories()>0&&GameUI::MemoryNoticeButton(width,height).contains(px,py)){
+        s.mouseAttack=false;if(pressed){story.OpenMemories();ClearInput();}return;
+    }
     if(story.panel!=Panel::None){
         s.mouseAttack=false;if(!pressed)return;
         float scale=GameUI::Scale(width,height),px=(x-width*.5f)/scale,py=(height*.5f-y)/scale;
         if(GameUI::CloseButton().contains(px,py)){DismissPanels();return;}
+        if(story.panel==Panel::Memory){
+            if(GameUI::MemoryOlder().contains(px,py))story.SelectMemory(-1);
+            else if(GameUI::MemoryNewer().contains(px,py))story.SelectMemory(1);
+            else if(GameUI::MemoryBack().contains(px,py))story.TurnMemory(-1);
+            else if(GameUI::ContinueButton().contains(px,py))story.ReadNext();
+            Audio::Play(Audio::Effect::Click);ClearInput();return;
+        }
+        if(story.panel==Panel::Journal&&GameUI::MemoryOpen().contains(px,py)){story.OpenMemories();ClearInput();return;}
         if(story.panel==Panel::Journal){if(GameUI::JournalPrev().contains(px,py))campaignKey(s,'[');if(GameUI::JournalNext().contains(px,py))campaignKey(s,']');return;}
         if(story.panel==Panel::LakePuzzle||story.panel==Panel::TemplePuzzle){
             if(GameUI::PuzzleResetButton().contains(px,py)){campaignKey(s,'r');return;}
@@ -633,7 +664,7 @@ void MouseButton(bool pressed,int x,int y,int width,int height){
         else if(story.panel==Panel::LakePuzzle){for(int i=0;i<3;++i)if(GameUI::RuneButton(i).contains(px,py))story.Rune(i);}
         else if(story.panel==Panel::TemplePuzzle){for(int i=0;i<3;++i){if(GameUI::WheelButton(i).contains(px,py))story.Turn(i);if(GameUI::WheelBackButton(i).contains(px,py))story.Turn(i,-1);}if(GameUI::TempleSubmit().contains(px,py))story.SubmitTemple();}
         else if(story.panel==Panel::EndingChoice){for(int i=0;i<4;++i)if(GameUI::EndingButton(i).contains(px,py))story.Choose(i);}
-        else if(story.panel==Panel::Ending&&GameUI::ContinueButton().contains(px,py))DismissPanels();
+        else if(story.panel==Panel::Ending){if(GameUI::ContinueButton().contains(px,py)){story.NextEnding();ClearInput();}else if(GameUI::MemoryBack().contains(px,py))story.endingPage=std::max(0,story.endingPage-1);}
         return;
     }
     // The illustrated action slots support both keyboard and mouse input.
@@ -728,6 +759,25 @@ void audioUiSelfTest(State& s){
     Audio::SetMusicVolume(saved.music);Audio::SetEffectsVolume(saved.effects);if(Audio::GetSettings().muted!=saved.muted)Audio::ToggleMute();restart(s);
     std::cout<<"AUDIO_UI_SELFTEST PASS: title/game settings, independent volumes, mute, keyboard/mouse at three resolutions, frozen world, no click-through attack\n";
 }
+void narrativeUiSelfTest(State& s){
+    auto require=[](bool ok){if(!ok)throw std::runtime_error("Memory UI regression");};
+    restart(s);auto& story=Story::Get();story.Remember(Story::Memory::Arrival);story.Remember(Story::Memory::EveningBell);
+    auto key=[](unsigned char k){KeyDown(k);KeyUp(k);};
+    for(auto size:{Point{960,640},Point{1600,1000},Point{2880,1659}}){int w=int(size.x),h=int(size.y);float ui=GameUI::Scale(w,h);story.readMemories=0;
+        auto click=[&](GameUI::Rect a){int x=int(w*.5f+(a.x+a.w*.5f)*ui),y=int(h*.5f-(a.y+a.h*.5f)*ui);MouseButton(true,x,y,w,h);MouseButton(false,x,y,w,h);};
+        int phase=story.phase,gold=story.gold;auto player=s.player,npc=story.npc[1];click(GameUI::MemoryNoticeButton(w,h));require(story.panel==Story::Panel::Memory);
+        key('d');key('q');Update(.04f);require(distance(player,s.player)==0&&distance(npc,story.npc[1])==0&&story.phase==phase&&story.gold==gold&&!s.mouseAttack);
+        key('e');require(story.memoryPage==1);require(DismissPanels()&&story.panel==Story::Panel::None&&story.UnreadMemories()==2);
+        key('j');key('k');require(story.panel==Story::Panel::Memory&&story.memoryReturn==Story::Panel::Journal);
+        click(GameUI::MemoryOlder());require(story.memoryIndex==0&&story.memoryPage==0);click(GameUI::ContinueButton());require(story.memoryPage==1);
+        click(GameUI::MemoryBack());require(story.memoryPage==0);click(GameUI::ContinueButton());click(GameUI::ContinueButton());
+        require(story.panel==Story::Panel::Journal&&story.UnreadMemories()==1);click(GameUI::CloseButton());
+        key('k');int guard=8;while(story.panel==Story::Panel::Memory&&guard--)click(GameUI::ContinueButton());
+        require(story.panel==Story::Panel::None&&story.UnreadMemories()==0&&!s.mouseAttack&&story.phase==phase&&story.gold==gold);
+    }
+    std::cout<<"MEMORY_UI_SELFTEST PASS: unread notice, K/journal entry, paging, return panel, pause, read marks and no click-through at three resolutions\n";
+    restart(s);
+}
 void suppliesAndDialogueSelfTest(State& s){
     auto require=[](bool ok){if(!ok)throw std::runtime_error("Supplies or dialogue regression");};
     restart(s);auto& story=Story::Get();
@@ -788,15 +838,17 @@ void campaignIntegrationTest(State& s){
     for(int i=4;i<7;++i){require(canStand(s,story.nodes[i].p));interactAt(story.nodes[i].p);}require(story.phase==Story::Oath);
     interactAt(story.nodes[16].p);require(story.oathStep==0);for(int i:{15,17,16})interactAt(story.nodes[i].p);require(story.phase==Story::Watchers);
     for(int role=2;role<=5;++role)fight(role);require(story.phase==Story::SealCraft);
+    for(int id=int(Story::Memory::Roots);id<=int(Story::Memory::Thorns);++id)require((story.knownMemories&(std::uint32_t(1)<<id))!=0);
     interactAt(story.npc[Story::Smith]);interactAt(story.npc[Story::Orin]);require(story.phase==Story::TempleSeal);
     interactAt(story.nodes[7].p);key(13);require(story.phase==Story::TempleSeal);key('1');key('1');key('2');key('3');key('3');key('3');key(13);require(story.phase==Story::Council);
     interactAt(OpenWorld::MayorDoor());require(OpenWorld::InMayorHouse());interactAt(story.npc[Story::Mara]);
     interactAt(OpenWorld::MayorExit());interactAt(story.npc[Story::Iven]);require(story.phase==Story::Names&&story.support==2);
     for(int i:{18,20,19})interactAt(story.nodes[i].p);require(story.phase==Story::Guardian);
+    require((story.knownMemories&(std::uint32_t(1)<<int(Story::Memory::RestoredName)))!=0);
     fight(Story::FinalRole);require(story.phase==Story::Return&&story.bossDefeated);
     interactAt(story.nodes[8].p);require(story.phase==Story::Return);interactAt(story.npc[Story::Nia]);interactAt(story.nodes[8].p);require(story.phase==Story::Decision&&story.support==2);
     interactAt(story.nodes[8].p);key('4');require(story.phase==Story::Decision);DismissPanels();interactAt(story.npc[Story::Nia]);require(story.CanShare());
-    interactAt(story.nodes[8].p);key('4');require(story.phase==Story::Finished&&story.ending==3&&story.panel==Story::Panel::Ending);key(13);require(story.panel==Story::Panel::None);
+    interactAt(story.nodes[8].p);key('4');require(story.phase==Story::Finished&&story.ending==3&&story.panel==Story::Panel::Ending);while(story.panel==Story::Panel::Ending)key(13);require(story.panel==Story::Panel::None);
     // Real hit boxes and affordability rules at the supported window sizes.
     for(auto size:{Point{960,640},Point{1600,1000},Point{2880,1659}}){int w=int(size.x),h=int(size.y);
         story.panel=Story::Panel::Blacksmith;story.gold=100;s.weapon=0;click(GameUI::ShopBuyButton(0),w,h);require(story.gold==80&&s.weapon==1);click(GameUI::ShopBuyButton(1),w,h);require(story.gold==10&&s.weapon==2);
@@ -805,7 +857,7 @@ void campaignIntegrationTest(State& s){
         story.phase=Story::LakeSeal;story.puzzleStep=0;story.panel=Story::Panel::LakePuzzle;click(GameUI::RuneButton(0),w,h);click(GameUI::RuneButton(2),w,h);click(GameUI::RuneButton(1),w,h);require(story.phase==Story::NameProof);
         story.phase=Story::TempleSeal;story.wheels={{0,0,0}};story.panel=Story::Panel::TemplePuzzle;
         for(int row=0;row<3;++row)for(int count=0;count<(row==0?2:row==1?1:3);++count)click(GameUI::WheelButton(row),w,h);click(GameUI::TempleSubmit(),w,h);require(story.phase==Story::Council);
-        for(int ending=0;ending<4;++ending){story.phase=Story::Decision;story.support=3;story.panel=Story::Panel::EndingChoice;click(GameUI::EndingButton(ending),w,h);require(story.phase==Story::Finished&&story.ending==ending);click(GameUI::ContinueButton(),w,h);require(story.panel==Story::Panel::None);}
+        for(int ending=0;ending<4;++ending){story.phase=Story::Decision;story.support=3;story.panel=Story::Panel::EndingChoice;click(GameUI::EndingButton(ending),w,h);require(story.phase==Story::Finished&&story.ending==ending);while(story.panel==Story::Panel::Ending)click(GameUI::ContinueButton(),w,h);require(story.panel==Story::Panel::None);}
         story.phase=Story::Names;story.journalPage=-1;story.panel=Story::Panel::Journal;click(GameUI::JournalPrev(),w,h);require(story.journalPage==2);click(GameUI::JournalNext(),w,h);require(story.journalPage==3);key('[');require(story.journalPage==2);DismissPanels();
     }
     story.phase=Story::Records;int savedGold=story.gold,savedWeapon=s.weapon,savedPotions=s.potions;s.dead=true;s.hp=0;key('r');require(!s.dead&&s.hp==s.maxHp()&&story.phase==Story::Records&&story.gold==savedGold&&s.weapon==savedWeapon&&s.potions==savedPotions);
@@ -983,6 +1035,7 @@ void drawHud(State& s,Renderer& r,int width,int height){
     GameUI::Player(r,width,height,s.hp,s.maxHp(),s.level,s.xp,s.threshold(),s.points,s.time);
     GameUI::Actions(r,width,height,s.potions,s.points,s.attackCooldown,forest,s.sprinting&&s.moving);
     GameUI::SoundShortcut(r,width,height);
+    GameUI::MemoryNotice(r,width,height,story);
     if(s.audioOpen){GameUI::SoundSettings(r,width,height);return;}
     if(story.panel!=Story::Panel::None){GameUI::CampaignPanel(r,width,height,story,s.weapon,s.potions,s.shards);return;}
     if(!s.statsOpen&&!s.inventoryOpen&&!s.dead){
@@ -1104,7 +1157,18 @@ void buildScenery(State& s){
         if(kind==Story::Kind::NameStone){a.SetBounds({-95,-55,95,140});a.onShadow=[](Actor& a,const ActorDrawContext& c){auto v=screen(a.WorldPosition(),c.camera);c.renderer.DrawShadow(v.x,v.y,23,45);};}
     }
     auto& ambient=s.scene.Create(s.scenery,"Fireflies");ambient.layer=ActorLayer::Effect;ambient.ClearBounds();
-    ambient.onDraw=[](Actor&,const ActorDrawContext& c){if(OpenWorld::InMayorHouse())return;for(int i=0;i<28;++i){
+    ambient.onDraw=[](Actor&,const ActorDrawContext& c){if(OpenWorld::InMayorHouse())return;
+        auto ending=Story::Get().World();if(ending.mood>=0&&ending.mood!=1){
+            int count=ending.mood==2?20:14;for(int i=0;i<count;++i){
+                float speed=ending.mood==2?21.f:ending.mood==0?-17.f:-9.f;
+                float x=std::sin(i*17.1f)*c.width*.48f+std::sin(c.time*.4f+i)*18;
+                float y=std::fmod(i*73.f+c.time*speed+c.height*100,float(c.height))-c.height*.5f;
+                if(ending.mood==0)c.renderer.DrawSolidEllipse(x,y,2,2,8,.85f,.92f,1,.55f);
+                else if(ending.mood==2)c.renderer.DrawGlow(x,y,8,.55f,.88f,1,.30f);
+                else c.renderer.DrawSolidEllipse(x,y,3,1.5f,8,1,.80f,.47f,.60f);
+            }return;
+        }
+        for(int i=0;i<28;++i){
         float x=std::sin(i*17.f+c.time*.08f)*c.width*.5f,y=std::cos(i*29.f+c.time*.11f)*c.height*.45f;
         float pulse=.5f+.5f*std::sin(c.time*1.2f+i);bool blue=i%3!=0;
         c.renderer.DrawGlow(x,y,blue?17.f:13.f,blue?.50f:1.f,blue?.82f:.87f,blue?1.f:.55f,.24f*pulse);
@@ -1187,7 +1251,7 @@ void soundFrame(State& s,float dt){
     auto& story=Story::Get();bool known=s.soundHp>=0;
     if(known){
         if(s.hp<s.soundHp)Audio::Play(s.dead?Audio::Effect::Death:Audio::Effect::Hurt);
-        if(story.phase!=s.soundPhase||s.level>s.soundLevel)Audio::Play(s.soundPhase==Story::Bell?Audio::Effect::Bell:Audio::Effect::Quest);
+        if(story.phase!=s.soundPhase||s.level>s.soundLevel)Audio::Play(story.phase==Story::Finished?(story.ending==0?Audio::Effect::Hit:story.ending==1?Audio::Effect::Bell:story.ending==2?Audio::Effect::Rune:Audio::Effect::Quest):s.soundPhase==Story::Bell?Audio::Effect::Bell:Audio::Effect::Quest);
         if(story.gold!=s.soundGold)Audio::Play(Audio::Effect::Coin);
         if(s.shards>s.soundShards)Audio::Play(Audio::Effect::Pickup);
         if(s.potions<s.soundPotions)Audio::Play(Audio::Effect::Potion);
@@ -1198,7 +1262,7 @@ void soundFrame(State& s,float dt){
     s.soundPanel=int(story.panel);s.soundLevel=s.level;s.soundPuzzle=story.puzzleStep;s.soundWheels=story.wheels;
     bool boss=false;if(!s.titleScreen&&s.player.x>=0)for(auto& e:s.enemies)
         if(e.role>=2&&e.hp>0&&enemyActive(e)&&distance(s.player,e.p)<15){boss=true;break;}
-    Audio::SetTheme(s.titleScreen?Audio::Theme::Title:story.phase==Story::Finished?Audio::Theme::Ending:boss?Audio::Theme::Boss:s.player.x>=0?Audio::Theme::Forest:Audio::Theme::Village);
+    Audio::SetTheme(s.titleScreen?Audio::Theme::Title:story.phase==Story::Finished?(story.ending==0?Audio::Theme::Forest:story.ending==1?Audio::Theme::Title:story.ending==2?Audio::Theme::Ending:Audio::Theme::Village):boss?Audio::Theme::Boss:s.player.x>=0?Audio::Theme::Forest:Audio::Theme::Village);
     if(s.moving&&!s.audioOpen&&!s.dead&&!s.titleScreen&&story.panel==Story::Panel::None&&!s.statsOpen&&!s.inventoryOpen){
         s.stepSound-=dt;if(s.stepSound<=0){Audio::Play(Audio::Effect::Step);s.stepSound=s.sprinting?.27f:.40f;}
     }else s.stepSound=0;
@@ -1214,6 +1278,14 @@ void Update(float dt){if(game){
 
 void Draw(Renderer& r,int width,int height){
     if(!game)return;State& s=*game;Point camera=OpenWorld::ViewCamera(s.playerActor.WorldPosition());float zoom=OpenWorld::ViewZoom(s.player);
+    static bool layoutChecked=false;
+    if(!layoutChecked&&(Performance::Environment("SG_WORLD_SELFTEST","0")=="1"||Performance::Environment("SG_NARRATIVE_SELFTEST","0")=="1")){
+        GameUI::Canvas measure{r,1,0,0};Story::Campaign preview;preview.Reset();preview.testimonies=31;preview.support=5;
+        for(int i=0;i<int(Story::Memory::Count)-1;++i)for(auto& page:Story::MemoryPages(Story::Memory(i),preview))
+            if(measure.lines(page,720,.64f)>9){std::wcerr<<L"Memory page overflow: "<<Story::MemoryTitle(Story::Memory(i))<<L"\n";throw std::runtime_error("Memory layout regression");}
+        for(int ending=0;ending<4;++ending){preview.ending=ending;for(auto& page:preview.EndingPages())if(measure.lines(page,740,.60f)>10)throw std::runtime_error("Ending layout regression");}
+        layoutChecked=true;std::cout<<"NARRATIVE_LAYOUT_SELFTEST PASS: all discovered memory pages and four ending page sets fit readable text areas\n";
+    }
     if(s.npcGallery){
         glClearColor(.15f,.20f,.23f,1);r.BeginFrame();r.SetZoom(1);r.SetWorld(0,0,0);float ui=std::min(width/1600.f,height/1000.f);
         const wchar_t* names[]={L"마라 촌장",L"어부 토벤",L"빵집 일제",L"경비병 렌",L"니아",L"약초꾼 오린",L"직조공 셀라",L"순례자 에다",L"방앗간지기 돈",L"도예가 주리",L"마구간지기 카데",L"정원사 미라",L"나룻배꾼 보라",L"이야기꾼 유나",L"북문 기사 하네",L"숲지기 소리",L"조사자 이벤",L"노인 가란",L"대장장이 브람"};

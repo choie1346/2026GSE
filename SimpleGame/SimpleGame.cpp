@@ -391,7 +391,8 @@ void interact() {
         say(std::wstring(p.name)+L"\n"+p.lines[line]);
         if(n==0&&stage==0)stage=1;
     } else if(dist(player,OpenWorld::ExpandVillage(Ruin))<2) say(L"이름이 지워진 기념비\n돌을 긁어낸 자리가 유난히 희다. 아직 돌가루가 남아 있다.");
-    else if(dist(player,OpenWorld::ExpandVillage(Bell))<1.2f) say(L"종 아래에 약초를 놓았던 자국이 남아 있다. 매년 같은 자리에 놓은 듯하다.");
+    else if(dist(player,OpenWorld::ExpandVillage(Bell))<1.2f){auto end=Story::Get().World().mood;
+        say(end==0?L"종의 심장에 금이 갔다. 이제 누구의 이름으로도 울리지 않는다.":end==2?L"수호자가 떠난 종에는 잊힌 이름만 남았다. 더는 기억을 빼앗지 않는다.":end==3?L"종 아래에 매일 함께 읽을 이름들이 걸렸다. 누구도 혼자 사라지지 않는다.":L"매일의 작은 종과 축제의 큰 종. 달빛풀의 향이 안쪽에 남아 있다.");}
 }
 void shadow(V p,float radius,float tall) {
     V s=screen(p);
@@ -566,7 +567,7 @@ void character(V p,C coat,int id,bool hero=false) {
     renderer->DrawCharacter(kind,at.x,at.y,id==4?.87f:1.06f,yaw,walk,hero&&moving?1.f:0.f,0.f,false,variant);
 }
 void drawHerb(const Herb& h) {
-    if(h.picked)return;V s=screen(h.p);float bob=std::sin(timeNow*2.5f)*2;
+    if(h.picked||Story::Get().World().dormantFlowers)return;V s=screen(h.p);float bob=std::sin(timeNow*2.5f)*2;
     renderer->DrawGlow(s.x,s.y+14*HerbSize,30*HerbSize,.40f,.82f,1,.20f);
     rect(s.x,s.y+8*HerbSize,2*HerbSize,16*HerbSize,{.30f,.61f,.39f,1});
     ellipse(s.x-6*HerbSize,s.y+8*HerbSize,7*HerbSize,3*HerbSize,{.35f,.70f,.48f,1});
@@ -589,7 +590,7 @@ void hud(bool showMessage=true) {
     int n=nearPerson();
     std::wstring prompt=stage==1&&nearHerb()>=0?L"달빛풀 줍기":n>=0?std::wstring(L"대화: ")+people[n].name:dist(player,OpenWorld::ExpandVillage(Bell))<1.2f?L"종 살펴보기":dist(player,OpenWorld::ExpandVillage(Ruin))<2?L"기념비 조사":L"";
     V world{player.x+OpenWorld::VillageOffset,player.y};int node=Story::Get().Nearby(world);
-    if(node>=0)prompt=Story::Get().nodes[node].name+L" 조사·채집";
+    if(node>=0)prompt=Story::Get().phase==Story::Finished?L"기억의 분수 · 결말 다시 보기":Story::Get().nodes[node].name+L" 조사·채집";
     if(!inMayorHouse&&dist(player,mayorDoorLocal())<1.65f)prompt=L"촌장님 집 들어가기";
     if(inMayorHouse&&dist(world,roomPoint({2.6f,-3.82f}))<1.5f)prompt=L"촌장님 집 나가기";
     if(!prompt.empty())GameUI::Prompt(*renderer,width,height,prompt);
@@ -625,7 +626,7 @@ void configureVillage() {
     structures.configure=[](Structure& prop){prop.onShadow=[](Actor& a,const ActorDrawContext&){auto& p=static_cast<Structure&>(a);shadow(a.WorldPosition(),25*p.size,75*p.size);};
         if(prop.asset==18||prop.asset==23){auto floor=std::make_shared<Actor>("WalkableStructureFloor");floor->layer=ActorLayer::Ground;floor->SetBounds({-350,-180,350,180});
             floor->onDraw=[](Actor& a,const ActorDrawContext&){auto& p=static_cast<Structure&>(*a.Parent());auto v=screen(p.WorldPosition());renderer->DrawEnvironmentGround(p.asset,v.x,v.y,p.size,p.yaw);};prop.Add(floor);}
-        prop.onDraw=[](Actor& a,const ActorDrawContext&){auto& p=static_cast<Structure&>(a);auto v=screen(a.WorldPosition());renderer->DrawEnvironment(p.asset,v.x,v.y,p.size,p.yaw);
+        prop.onDraw=[](Actor& a,const ActorDrawContext&){auto& p=static_cast<Structure&>(a);auto v=screen(a.WorldPosition());auto ending=Story::Get().World();bool seasonal=ending.mood==3&&p.asset==27&&std::abs(int(p.p.x*10+p.p.y*17))%3==0;renderer->DrawEnvironment(p.asset,v.x,v.y,p.size,p.yaw,seasonal);
             if(p.asset==36&&dist(player,mayorDoorLocal())>2.5f){auto door=mayorDoorLocal();door.x+=OpenWorld::VillageOffset;auto at=screen(door);GameUI::Canvas ink{*renderer,1,at.x,at.y};
                 ink.panel(-86,88,172,34);ink.center(0,99,L"마라 촌장님의 집",.51f,GameUI::Gold);}
             if(p.asset==21)renderer->DrawGlow(v.x,v.y+2.88f*p.size*39*.8660254f,24*p.size,1,.74f,.34f,.24f);
@@ -645,7 +646,11 @@ void configureVillage() {
     auto& bell=village.Create(villageWorld,"Bell",OpenWorld::ExpandVillage(Bell));
     bell.SetBounds(renderer->EnvironmentScreenBounds(Renderer::VillageBell,1.05f,0));
     bell.onShadow=[](Actor& a,const ActorDrawContext&){shadow(a.WorldPosition(),41,88);};
-    bell.onDraw=[](Actor& a,const ActorDrawContext&){auto p=screen(a.WorldPosition());renderer->DrawEnvironment(Renderer::VillageBell,p.x,p.y,1.05f,0);};
+    bell.onDraw=[](Actor& a,const ActorDrawContext&){auto p=screen(a.WorldPosition());renderer->DrawEnvironment(Renderer::VillageBell,p.x,p.y,1.05f,0);
+        auto state=Story::Get().World();if(state.mood==0){GameUI::Canvas c{*renderer,1,p.x,p.y};GameUI::Color crack{.12f,.08f,.05f,1};
+            c.tri(-1,80,2,80,-3,68,crack);c.tri(-3,68,-1,67,3,57,crack);c.tri(3,57,1,56,-4,44,crack);}
+        if(state.mood==1||state.mood==3)renderer->DrawGlow(p.x,p.y+67,34,state.mood==1?1.f:.45f,.78f,.43f,.14f+.035f*std::sin(timeNow*1.6f));
+    };
     auto& bellFloor=village.Create(bell,"BellTerrace");bellFloor.layer=ActorLayer::Ground;bellFloor.SetBounds({-90,-55,90,55});
     bellFloor.onDraw=[](Actor& a,const ActorDrawContext&){auto p=screen(a.WorldPosition());renderer->DrawEnvironmentGround(Renderer::VillageBell,p.x,p.y,1.05f,0);};
     mayorRoom.visible=false;
@@ -882,6 +887,9 @@ void idle() {
     {PERF_SCOPE("gameplay.update");
         float now=glutGet(GLUT_ELAPSED_TIME)*.001f,dt=std::min(.04f,now-lastTime);lastTime=now;timeNow+=dt;messageTime=std::max(0.f,messageTime-dt);
         Audio::Update(dt);
+        static float nextBell=4;static int lastEnding=-2;int ending=Story::Get().World().mood;
+        if(ending!=lastEnding){nextBell=4;lastEnding=ending;}
+        if(ending==1&&!FirstLevel::OnTitleScreen()&&!FirstLevel::InForest()&&Story::Get().panel==Story::Panel::None){nextBell-=dt;if(nextBell<=0){Audio::Play(Audio::Effect::Bell);nextBell=14;}}
         if(benchmarkFrames==0){bool focused=GetForegroundWindow()==WindowFromDC(wglGetCurrentDC());
             if(!focused)FirstLevel::ClearInput();FirstLevel::SetSprinting(focused&&(GetAsyncKeyState(VK_SHIFT)&0x8000)!=0);}
         if(!characterStudio)FirstLevel::Update(dt);firstLevelActive=FirstLevel::InForest();

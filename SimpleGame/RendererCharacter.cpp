@@ -2,6 +2,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include "Renderer.h"
+#include "Story.h"
 #include <cmath>
 #include <cstdio>
 
@@ -144,6 +145,20 @@ bool Renderer::InitializeCharacters(){
             m.groundIndices=int(ground.size());ground.insert(ground.end(),above.begin(),above.end());asset.indices.swap(ground);
             if(m.groundIndices==0||m.groundIndices==m.indices)throw std::runtime_error("Walkable structure ground split failed");
         }
+        // Preserve the authored stone/pots while allowing the ending to stop water and flowers.
+        if(i==5+27||i==5+35){std::vector<unsigned> solid,magic;
+            for(size_t k=0;k<asset.indices.size();k+=3){bool removable=true;float highest=-100;
+                for(int j=0;j<3;++j){const auto& v=asset.vertices[asset.indices[k+j]];highest=std::max(highest,v.z);
+                    bool water=v.r<.31f&&v.g>=.39f&&v.b>.50f;
+                    bool petal=(v.r>.35f&&v.b>.25f&&v.g<.25f)||(v.b>.75f&&v.g>.70f)||(v.r>.75f&&v.g>.35f&&v.g<.6f);
+                    removable=removable&&(i==5+35?water:petal);}
+                if(i==5+35)removable=removable&&highest<2.63f;
+                auto& out=removable?magic:solid;out.insert(out.end(),asset.indices.begin()+k,asset.indices.begin()+k+3);
+            }
+            m.quietIndices=int(solid.size());solid.insert(solid.end(),magic.begin(),magic.end());asset.indices.swap(solid);
+            if(m.quietIndices==0||m.quietIndices==m.indices)throw std::runtime_error("Ending prop material split failed");
+            std::cout<<"AFTERMATH_MESH_READY "<<(i-5)<<": "<<m.quietIndices/3<<" solid / "<<(m.indices-m.quietIndices)/3<<" water or flower triangles\n";
+        }
         const bool painted=asset.width!=0;
         const size_t count=painted?asset.painted.size():asset.vertices.size();
         const size_t stride=painted?sizeof(PaintedVertex):sizeof(Vertex3D);
@@ -189,7 +204,7 @@ void Renderer::DrawCharacter(int kind,float x,float y,float scale,float yaw,floa
     const bool environment=kind>=5&&kind<5+EnvironmentCount;
     auto& source=m_Characters[kind];
     const int first=part==2?source.groundIndices:0;
-    const int count=part==1?source.groundIndices:source.indices-first;
+    const int count=part==3?source.quietIndices:part==1?source.groundIndices:source.indices-first;
     if(!count)return;
     Flush("character_3d");PERF_SCOPE("render.character_3d");auto& mesh=m_Characters[kind];
     GLint framebuffer=0,viewport[4];glGetIntegerv(GL_FRAMEBUFFER_BINDING,&framebuffer);glGetIntegerv(GL_VIEWPORT,viewport);
@@ -212,7 +227,7 @@ void Renderer::DrawCharacter(int kind,float x,float y,float scale,float yaw,floa
     // Environment lighting depends on mesh + rotation, not actor position or scale.
     // Reuse one self-shadow map for every tree/house of the same kind.
     const bool cached=environment;
-    const int rotation=((int(std::floor((yaw+.78539816f)/1.57079633f+.5f))%4)+4)%4;
+    const int rotation=((int(std::floor((yaw+.78539816f)/1.57079633f+.5f))%4)+4)%4+(part==3?4:0);
     auto& cachedShadow=mesh.shadow[rotation];
     const bool updateShadow=!cached||!cachedShadow||std::abs(mesh.shadowYaw[rotation]-yaw)>.0001f;
     glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,0);
@@ -231,9 +246,10 @@ void Renderer::DrawCharacter(int kind,float x,float y,float scale,float yaw,floa
         const int shadowSize=cached?512:1024;
         glViewport(0,0,shadowSize,shadowSize);glClear(GL_DEPTH_BUFFER_BIT);
         glUniform1i(Uniform(m_CharacterShader,"u_ShadowPass"),1);glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.5f,2.f);
-        glDrawElements(GL_TRIANGLES,mesh.indices,GL_UNSIGNED_INT,nullptr);glDisable(GL_POLYGON_OFFSET_FILL);
+        const int shadowCount=part==3?mesh.quietIndices:mesh.indices;
+        glDrawElements(GL_TRIANGLES,shadowCount,GL_UNSIGNED_INT,nullptr);glDisable(GL_POLYGON_OFFSET_FILL);
         glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
-        mesh.shadowYaw[rotation]=yaw;++m_FrameDrawCalls;m_Vertices+=size_t(mesh.indices);
+        mesh.shadowYaw[rotation]=yaw;++m_FrameDrawCalls;m_Vertices+=size_t(shadowCount);
         Performance::Profiler::Get().Count("render.self_shadow_updates");
     }else Performance::Profiler::Get().Count("render.self_shadow_cache_hits");
     // Only clear this actor's projected rectangle. Clearing the entire supersampled
@@ -271,9 +287,10 @@ void Renderer::DrawCreature(int species,float x,float y,float scale,float yaw,fl
 void Renderer::DrawHouse(float x,float y,float scale,int style,float yaw){
     DrawEnvironment(style%6,x,y,scale,yaw);
 }
-void Renderer::DrawEnvironment(int asset,float x,float y,float scale,float yaw){
+void Renderer::DrawEnvironment(int asset,float x,float y,float scale,float yaw,bool quiet){
     if(asset<0||asset>=EnvironmentCount)return;
-    DrawCharacter(5+asset,x,y,scale,yaw,0,0,0,false,-1,2);
+    if(asset==27||asset==35){auto state=Story::Get().World();quiet=quiet||(asset==27?state.dormantFlowers:state.dryFountain);}
+    DrawCharacter(5+asset,x,y,scale,yaw,0,0,0,false,-1,quiet?3:2);
 }
 void Renderer::DrawEnvironmentGround(int asset,float x,float y,float scale,float yaw){
     if(asset<0||asset>=EnvironmentCount)return;

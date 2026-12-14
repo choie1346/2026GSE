@@ -220,6 +220,7 @@ uniform vec2 u_Resolution;
 uniform bool u_Atmosphere;
 uniform vec2 u_Camera;
 uniform vec2 u_Viewport;
+uniform int u_Ending;
 
 float hash(vec2 p){p=fract(p*vec2(.1031,.11369));p+=dot(p,p.yx+19.19);return fract(p.x*p.y);}
 float mist(vec2 p){
@@ -284,6 +285,10 @@ void main()
         color+=vec3(.12,.19,.25)*beam*farMist*.20*dusk;
         color*=1.-smoothstep(.24,.79,distance(v_Uv,vec2(.5,.5)))*.12*dusk;
     }
+    float town=1.-smoothstep(-6.,10.,u_Camera.x/84.-u_Camera.y/42.);
+    if(u_Ending==0){float gray=dot(color,weights);color=mix(color,mix(color,vec3(gray)*vec3(.82,.94,1.12),.48),town);}
+    if(u_Ending==2)color=mix(color,color*vec3(1.12,1.02,.91)+vec3(.025,.014,0),town*.72);
+    if(u_Ending==3)color=mix(color,color*vec3(1.08,1.06,.90)+vec3(.015,.016,0),town*.65);
 	FragColor = vec4(color, 1.0);
 }
 )GLSL"},

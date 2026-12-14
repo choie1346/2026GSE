@@ -3,11 +3,14 @@
 #include <array>
 #include <string>
 #include <vector>
+#include <cstdint>
 
 // Campaign rules and narrative state live outside the renderer and level geometry.
 namespace Story {
 enum Phase {Arrival,Herbs,Bell,Missing,Footprints,Keepsake,Outfit,Echoes,Patrol,Reeds,LakeSeal,NameProof,Records,Oath,Watchers,SealCraft,TempleSeal,Council,Names,Guardian,Return,Decision,Finished};
-enum class Panel {None,Blacksmith,Herbalist,LakePuzzle,TemplePuzzle,EndingChoice,Ending,Journal};
+enum class Panel {None,Blacksmith,Herbalist,LakePuzzle,TemplePuzzle,EndingChoice,Ending,Journal,Memory};
+enum class Memory {Arrival,EveningBell,Ribbon,LakeVoices,War,Portrait,Letter,Roots,Fangs,Watch,Thorns,Lantern,MarkedName,Mayor,Witnesses,RestoredName,Return,PledgeNia,PledgeOrin,PledgeSella,Aftermath,Count};
+struct WorldState {bool dormantFlowers=false,dryFountain=false,bellSilent=false,freedSpirits=false;int mood=-1;};
 enum class Kind {Reed,LakeRune,Record,TempleRune,Altar,Footprint,Ribbon,LakeMemory,OathLight,NameStone};
 constexpr int Mara=0,Ren=3,Nia=4,Orin=5,Sella=6,Iven=16,Smith=18,QuestCount=20;
 constexpr int FinalRole=6;
@@ -31,6 +34,22 @@ struct Campaign {
     std::array<bool,3> herbTaken{{false,false,false}};
     std::vector<Node> nodes;
     std::wstring message,panelMessage;
+    std::vector<Memory> memories;
+    std::uint32_t knownMemories=0,readMemories=0;
+    int memoryIndex=0,memoryPage=0,endingPage=0;
+    Panel memoryReturn=Panel::None;
+    void Remember(Memory id);
+    int UnreadMemories()const;
+    int LatestUnread()const;
+    bool OpenMemories();
+    void CloseMemories();
+    void SelectMemory(int delta);
+    void TurnMemory(int delta);
+    void ReadNext();
+    void NextEnding();
+    std::vector<std::wstring> EndingPages()const;
+    std::wstring AftermathDialogue(int person)const;
+    WorldState World()const;
     void Reset();
     void Advance(int next,const std::wstring& text,int coins=0,int xp=0);
     bool Talk(int person);
@@ -67,5 +86,9 @@ Campaign& Get();
 ActorPoint HuntCenter(int role);
 const wchar_t* BossName(int role);
 const wchar_t* QuestTitle(int number);
+const wchar_t* MemoryTitle(Memory id);
+std::vector<std::wstring> MemoryPages(Memory id,const Campaign& story);
+const wchar_t* PledgeCost(int person);
+void NarrativeSelfTest();
 void SelfTest();
 }

@@ -75,5 +75,8 @@ for scene in args.scenes:
         assert "AUDIO_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
         assert "AUDIO_UI_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
         assert "HUD_TITLE_ASPECT_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
+        assert "NARRATIVE_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
+        assert "MEMORY_UI_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
+        assert "NARRATIVE_LAYOUT_SELFTEST PASS" in (out / f"{scene}.log").read_text(encoding="utf-8")
     print(scene, json.dumps(report[scene]), flush=True)
 (out / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

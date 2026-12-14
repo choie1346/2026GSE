@@ -30,6 +30,11 @@ inline Rect EffectsUp(){return {310,-50,48,42};}
 inline Rect MuteButton(){return {-170,-177,350,46};}
 inline Rect JournalPrev(){return {-380,-241,112,32};}
 inline Rect JournalNext(){return {-250,-241,112,32};}
+inline Rect MemoryOlder(){return {-382,132,112,32};}
+inline Rect MemoryNewer(){return {-252,132,112,32};}
+inline Rect MemoryBack(){return {-382,-238,152,38};}
+inline Rect MemoryOpen(){return {232,-242,152,32};}
+inline Rect MemoryNoticeButton(int width,int height){float s=Scale(width,height);return {-width/s*.5f+22,height/s*.5f-204,356,46};}
 struct Canvas {
     Renderer& r;float s,x,y;
     void rect(float a,float b,float w,float h,Color c){r.DrawSolidQuad(x+a*s,y+b*s,x+(a+w)*s,y+b*s,x+(a+w)*s,y+(b+h)*s,x+a*s,y+(b+h)*s,c.r,c.g,c.b,c.a);}
@@ -38,16 +43,26 @@ struct Canvas {
     void diamond(float a,float b,float radius,Color c){tri(a-radius,b,a,b+radius,a+radius,b,c);tri(a-radius,b,a+radius,b,a,b-radius,c);}
     float textWidth(const std::wstring& str,float size){float w=0;for(auto ch:str)w+=r.TextAdvance(ch)*size;return w;}
     static bool punctuation(wchar_t ch){return ch==L'.'||ch==L','||ch==L'!'||ch==L'?'||ch==L')';}
-    int lines(const std::wstring& str,float width,float size){int count=1;float used=0;for(auto ch:str){if(ch==L'\n'){++count;used=0;continue;}float advance=r.TextAdvance(ch)*size;if(used>0&&used+advance>width&&!punctuation(ch)){++count;used=0;}used+=advance;}return count;}
+    std::wstring wrapWords(const std::wstring& str,float width,float size){
+        std::wstring out;float used=0;bool space=false;
+        for(size_t pos=0;pos<str.size();){
+            if(str[pos]==L'\n'){out+=L'\n';used=0;space=false;++pos;continue;}
+            if(str[pos]==L' '){space=used>0;++pos;continue;}
+            size_t end=pos;float word=0;while(end<str.size()&&str[end]!=L' '&&str[end]!=L'\n')word+=r.TextAdvance(str[end++])*size;
+            float gap=space?r.TextAdvance(L' ')*size:0;
+            if(used>0&&used+gap+word>width){out+=L'\n';used=0;gap=0;}
+            if(gap>0){out+=L' ';used+=gap;}
+            for(;pos<end;++pos){float advance=r.TextAdvance(str[pos])*size;
+                if(used>0&&used+advance>width&&!punctuation(str[pos])){out+=L'\n';used=0;}
+                out+=str[pos];used+=advance;
+            }space=false;
+        }return out;
+    }
+    int lines(const std::wstring& str,float width,float size){auto wrapped=wrapWords(str,width,size);return 1+int(std::count(wrapped.begin(),wrapped.end(),L'\n'));}
     void text(float a,float b,const std::wstring& str,float size=.6f,Color c=Pale){r.DrawText(x+a*s,y+b*s,str.c_str(),c.r,c.g,c.b,c.a,size*s);}
     void center(float a,float b,const std::wstring& str,float size=.6f,Color c=Pale){text(a-textWidth(str,size)*.5f,b,str,size,c);}
     void fit(float a,float b,float width,const std::wstring& str,float size=.6f,Color c=Pale){text(a,b,str,std::min(size,width/std::max(1.f,textWidth(str,1))),c);}
-    void paragraph(float a,float b,float width,const std::wstring& str,float size=.55f,Color color=Pale){
-        std::wstring wrapped;float used=0;
-        for(auto ch:str){if(ch==L'\n'){wrapped+=ch;used=0;continue;}float advance=r.TextAdvance(ch)*size;
-            if(used+advance>width&&!punctuation(ch)){wrapped+=L'\n';used=0;}wrapped+=ch;used+=advance;}
-        text(a,b,wrapped,size,color);
-    }
+    void paragraph(float a,float b,float width,const std::wstring& str,float size=.55f,Color color=Pale){text(a,b,wrapWords(str,width,size),size,color);}
     void sprite(float a,float b,float w,float h,Renderer::UiImage image,int index,float tint=1){
         const float u=(index%4)*.25f,v=(index/4)*.25f;
         r.DrawUiRegion(image,x+a*s,y+b*s,w*s,h*s,u+.001f,v+.001f,u+.249f,v+.249f,tint);
@@ -107,7 +122,7 @@ inline void Actions(Renderer& r,int width,int height,int potions,int points,floa
         if(i==3&&points>0){c.ellipse(x+69,78,12,11,Gold);c.center(x+69,74,std::to_wstring(points),.43f,Ink);}
         if(i==1&&cooldown>0)c.rect(x+10,3,64*std::min(1.f,cooldown/.48f),2,{.70f,.84f,.90f,1});
     }
-    if(width>=800){Canvas hint{r,s,-width*.5f+24*s,-height*.5f+26*s};hint.text(0,40,L"W A S D  이동",.48f,Muted);hint.text(0,19,running?L"SHIFT  달리는 중":L"SHIFT  달리기",.45f,running?Gold:Muted);hint.text(0,0,L"J 여정 기록   T 길 안내",.42f,Muted);}
+    if(width>=800){Canvas hint{r,s,-width*.5f+24*s,-height*.5f+26*s};hint.text(0,40,L"W A S D  이동",.48f,Muted);hint.text(0,19,running?L"SHIFT  달리는 중":L"SHIFT  달리기",.45f,running?Gold:Muted);hint.text(0,0,L"J 퀘스트  K 기억  T 안내",.42f,Muted);}
 }
 inline void Quest(Renderer& r,int width,int height,const std::wstring& title,const std::wstring& objective,float progress,const std::wstring& area){
     const float s=Scale(width,height);Canvas c{r,s,width*.5f-22*s-390*s,height*.5f-22*s};
@@ -144,6 +159,12 @@ inline void TitleScreen(Renderer& r,int width,int height,float time,bool help,in
     r.DrawUiImage(Renderer::MenuButtons,guide.x*s,guide.y*s,guide.w*s,guide.h*s,
         help?683.f/1024:342.f/1024,help?1.f:683.f/1024,hover==2?1.f:.91f);
 }
+inline void MemoryNotice(Renderer& r,int width,int height,const Story::Campaign& story){
+    if(story.memories.empty()||story.UnreadMemories()==0)return;
+    float s=Scale(width,height);Canvas c{r,s,0,0};auto a=MemoryNoticeButton(width,height);c.panel(a.x,a.y,a.w,a.h);
+    c.key(a.x+12,a.y+13,26,L"K");c.fit(a.x+48,a.y+17,290,Story::MemoryTitle(story.memories[story.LatestUnread()]),.47f,Gold);
+    c.text(a.x+48,a.y+3,L"새 기억 "+std::to_wstring(story.UnreadMemories())+L"개 · 기록에서 읽기",.32f,Muted);
+}
 inline void Toast(Renderer& r,int width,int height,const std::wstring& message){
     const float s=Scale(width,height);Canvas c{r,s,0,-height*.5f+136*s};
     const float w=std::min(700.f,width/s-48.f),size=.58f;
@@ -162,7 +183,7 @@ inline MarkerPosition PlaceMarker(int width,int height,ActorPoint anchor,float p
     const float s=Scale(width,height),right=width*.5f-42*s,top=height*.5f-44*s,bottom=-height*.5f+240*s;
     float factor=std::max(1.f,std::max(std::abs(anchor.x)/std::max(1.f,right),anchor.y>=0?anchor.y/std::max(1.f,top):anchor.y/std::min(-1.f,bottom)));
     ActorPoint p{anchor.x/factor,anchor.y/factor};
-    const float belowHud=height*.5f-std::max(185.f,panelHeight)*s;
+    const float belowHud=height*.5f-std::max(220.f,panelHeight)*s;
     // Keep an indicator beside a HUD panel instead of dragging it far below its target.
     if(p.y>belowHud){float beside=std::max(-width*.5f+412*s,std::min(width*.5f-492*s,p.x));
         if(std::abs(beside-p.x)<p.y-belowHud)p.x=beside;else p.y=belowHud;}
@@ -278,6 +299,19 @@ inline Rect EndingButton(int index){return {-382,101-index*78.f,764,66};}
 inline Rect ContinueButton(){return {232,-238,152,38};}
 inline void CampaignPanel(Renderer& r,int width,int height,const Story::Campaign& story,int weapon,int potions,int shards){
     using Story::Panel;auto c=Window(r,width,height);
+    if(story.panel==Panel::Memory){
+        WindowHeader(c,L"여정 기록",L"기억의 기록 · 발견한 장면을 다시 읽습니다");
+        if(story.memories.empty()){c.text(-370,120,L"아직 발견한 기억이 없습니다.",.65f);return;}
+        int index=std::max(0,std::min(int(story.memories.size())-1,story.memoryIndex));auto id=story.memories[index];
+        auto pages=Story::MemoryPages(id,story);int page=std::max(0,std::min(int(pages.size())-1,story.memoryPage));
+        c.fit(-382,174,670,Story::MemoryTitle(id),.76f,Gold);
+        c.button(MemoryOlder(),L"[ 이전 기록",index>0);c.button(MemoryNewer(),L"] 다음 기록",index+1<int(story.memories.size()));
+        c.text(75,143,L"기록 "+std::to_wstring(index+1)+L" / "+std::to_wstring(story.memories.size()),.46f,Muted);
+        c.text(286,143,std::to_wstring(page+1)+L" / "+std::to_wstring(pages.size())+L"쪽",.47f,Gold);
+        c.panel(-382,-175,764,292);c.paragraph(-360,77,720,pages[page],.64f,Pale);
+        c.button(MemoryBack(),L"이전 쪽",page>0);c.button(ContinueButton(),page+1<int(pages.size())?L"ENTER 다음 쪽":L"ENTER 읽음·닫기");
+        c.text(-200,-228,L"K / ESC 닫기",.43f,Muted);return;
+    }
     if(story.panel==Panel::Blacksmith||story.panel==Panel::Herbalist){
         bool smith=story.panel==Panel::Blacksmith;
         WindowHeader(c,smith?L"대장간":L"약초 상점",smith?L"대장장이 브람 · 무기 제작과 판매":L"약초꾼 오린 · 회복약 판매");
@@ -332,19 +366,26 @@ inline void CampaignPanel(Renderer& r,int width,int height,const Story::Campaign
         WindowHeader(c,L"평화의 대가",L"기억의 제단 · 마지막 선택");
         c.text(-382,170,L"이 선택으로 결말이 정해집니다.",.58f,Gold);
         const wchar_t* names[]={L"1  의식을 중단한다",L"2  의식을 유지한다",L"3  수호신을 해방한다",L"4  모두가 대가를 나눈다"};
-        const wchar_t* detail[]={L"평화의 마법을 포기하고 희생의 고리를 끊는다.",L"자신의 이름을 바쳐 마을의 아름다움을 유지한다.",L"전쟁의 영혼들과 수호자를 풀어 주고 진실을 되찾는다.",L"주민들이 각자의 기억을 내놓는다. 주민 3명 이상의 동의 필요."};
+        const wchar_t* detail[]={L"새 희생은 끝나지만 영혼들은 봉인에 남는다. 풍요는 사라진다.",L"자신의 생명과 이름을 바친다. 다음 해에도 의식은 이어진다.",L"영혼과 수호자를 모두 풀어 준다. 마을의 장벽도 사라진다.",L"세 명 이상이 고른 기억을 맡긴다. 각자의 소중한 장면을 잃는다."};
         for(int i=0;i<4;++i){auto area=EndingButton(i);bool enabled=i!=3||story.CanShare();c.button(area,L"",enabled);
             c.text(area.x+18,area.y+37,names[i],.59f,enabled?Gold:Muted);c.text(area.x+18,area.y+12,detail[i],.43f,Muted);}
+        std::wstring costs;for(int id:{Story::Mara,Story::Iven,Story::Nia,Story::Orin,Story::Sella}){unsigned bit=id==Story::Mara?1:id==Story::Iven?2:id==Story::Nia?4:id==Story::Orin?8:16;
+            if(story.testimonies&bit){if(!costs.empty())costs+=L" · ";costs+=Story::PledgeCost(id);}}
+        c.paragraph(-382,-174,764,L"동의한 대가: "+(costs.empty()?L"아직 없음":costs),.41f,Gold);
         c.text(-382,-243,L"주민 동의 "+std::to_wstring(story.support)+L" / 5   ·   ESC로 돌아가 더 이야기할 수 있습니다.",.46f,Muted);return;
     }
     if(story.panel==Panel::Ending){
         WindowHeader(c,L"여정의 끝",L"달빛마을 · 선택의 기록");
         c.moon(-354,154,19);c.text(-314,142,story.EndingTitle(),.94f,Gold);
-        c.paragraph(-370,80,740,story.EndingText(),.60f);
-        c.button(ContinueButton(),L"ENTER  계속 탐험");
-        c.text(-382,-229,L"기억의 제단에서 결말을 다시 볼 수 있습니다.",.45f,Muted);return;
+        auto pages=story.EndingPages();int page=std::max(0,std::min(int(pages.size())-1,story.endingPage));
+        c.text(292,150,std::to_wstring(page+1)+L" / "+std::to_wstring(pages.size())+L"쪽",.47f,Gold);
+        c.paragraph(-370,80,740,pages[page],.60f);
+        if(page>0)c.button(MemoryBack(),L"이전 쪽");
+        c.button(ContinueButton(),page+1<int(pages.size())?L"ENTER 다음 쪽":L"ENTER 계속 탐험");
+        c.text(-190,-229,L"K 기록에서 다시 읽기",.42f,Muted);return;
     }
     WindowHeader(c,L"여정 기록",story.Chapter());
+    c.button(MemoryOpen(),L"K 기억 기록",!story.memories.empty());
     int page=story.journalPage<0?(story.QuestNumber()-1)/5:story.journalPage;page=std::max(0,std::min(3,page));
     c.text(-380,168,L"퀘스트  "+std::to_wstring(page*5+1)+L"–"+std::to_wstring(page*5+5)+L" / 20",.47f,Gold);
     for(int row=0;row<5;++row){int number=page*5+row+1;float y=111-row*63.f;bool current=number==story.QuestNumber(),done=number<story.QuestNumber()||story.phase==Story::Finished;

@@ -36,12 +36,15 @@ void Campaign::Reset(){
     };
 }
 void Campaign::Advance(int next,const std::wstring& text,int coins,int xp){phase=next;gold+=coins;pendingXp+=xp/2;message=text;}
-void Campaign::RingBell(){if(phase!=Bell)return;herbs=0;Advance(Missing,L"종이 울리자 니아는 빈 의자의 주인을 잊었다.\n니아에게 무슨 일이 있었는지 물어보세요.  보상: 18 골드",18,20);}
+void Campaign::RingBell(){if(phase!=Bell)return;herbs=0;Remember(Memory::EveningBell);Advance(Missing,L"달빛풀의 향이 종에 스미자 니아가 빈 의자 앞에서 멈췄다.\n니아에게 무슨 일이 있었는지 물어보세요.  보상: 18 골드",18,20);}
 bool Campaign::Talk(int id){
-    if(id==Nia&&phase==Missing){Advance(Footprints,L"니아: 의자 주인은 기억나지 않아. 그런데 어젯밤 누군가 호숫길로 걸어갔어.\n광장에서 호수로 이어지는 발자국 세 곳을 조사하세요.");return true;}
+    if(phase==Finished){message=AftermathDialogue(id);if(id==Smith||id==Orin){panel=id==Smith?Panel::Blacksmith:Panel::Herbalist;panelMessage=message;}return true;}
+    if(id==Mara&&phase==Arrival){Remember(Memory::Arrival);Advance(Herbs,L"마라: 축제에 머물 여행자는 명부에 적어야 한단다.\n작은 저녁 종에 피울 달빛풀 세 포기를 구해 주겠니?");return true;}
+
+    if(id==Nia&&phase==Missing){Advance(Footprints,L"니아: 같은 꿈을 꿨어. 얼굴 없는 누군가 호수로 걸어가…\n종의 잔향에 나타난 발자국 세 곳을 조사하세요.");return true;}
     if(id==Nia&&phase==Keepsake){
         if(!ribbonFound){message=L"니아: 발자국 끝에서 푸른 리본을 봤어. 바람에 날아가기 전에 찾아줘.";return true;}
-        Advance(Outfit,L"니아: 이 매듭… 오빠 엘리안이 묶어 줬어. 이름은 기억나는데 얼굴은 떠오르지 않아.\n대장장이에게 검을, 약초꾼에게 회복약을 구해 숲으로 떠나세요.",8,12);
+        Remember(Memory::Ribbon);Advance(Outfit,L"니아: 이 매듭… 엘리안. 내 오빠 이름이야. 얼굴은 떠오르지 않아.\n대장장이에게 검을, 약초꾼에게 회복약을 구해 숲으로 떠나세요.",8,12);
         if(boughtWeapon&&boughtPotion)Purchased(true);return true;
     }
     if(id==Ren&&phase==Patrol){
@@ -50,36 +53,33 @@ bool Campaign::Talk(int id){
     }
     if(phase==SealCraft&&(id==Smith||id==Orin)){
         if(id==Smith)smithReady=true;else herbsReady=true;
-        if(smithReady&&herbsReady)Advance(TempleSeal,L"달빛 금속과 약초 향으로 기억의 등불을 완성했습니다.\n예배당의 벽화를 비추고 봉인을 해제하세요.",10,20);
+        if(smithReady&&herbsReady){Remember(Memory::Lantern);Advance(TempleSeal,L"태운 풀은 기억을 뽑고, 우린 풀은 남은 기억을 붙잡는다.\n기억의 등불로 예배당 벽화를 비추세요.",10,20);}
         else message=id==Smith?L"브람: 네 문지기의 봉인 흔적으로 등불 틀을 만들었어. 오린에게 불씨를 받아 와.":L"오린: 달빛풀의 향이 사라진 기억을 붙잡아 줄 거야. 브람에게 등불 틀을 부탁하렴.";
         return true;
     }
-    if(id==Nia&&phase==Return){returnedToNia=true;message=L"니아: 돌아왔구나. 이번에는 아무도 혼자 사라지지 않았으면 좋겠어.\n기억의 분수에 돌아온 이름들을 놓고 마을의 미래를 결정하세요.";return true;}
+    if(id==Nia&&phase==Return){returnedToNia=true;Remember(Memory::Return);message=L"니아: 오빠를 기다렸다는 걸 이제 알아. 리본은 내가 묶을게.\n네가 돌아와 줘서 고마워. 기억의 분수에서 기다릴게.";return true;}
     if(id==Smith){panel=Panel::Blacksmith;panelMessage=SupplyReserve(true)>0?L"여행 준비 중에는 회복약 값 8 G가 남아야 검을 구입할 수 있습니다. 수련검은 20 G입니다.":L"검은 이곳에서만 구입할 수 있습니다. 구매 즉시 장착됩니다.";return true;}
     if(phase>=Council&&phase<Finished){
         unsigned bit=id==Mara?1:id==Iven?2:id==Nia?4:id==Orin?8:id==Sella?16:0;
         if(bit){
             bool fresh=(testimonies&bit)==0;testimonies|=bit;
             support=0;for(unsigned value=testimonies;value;value>>=1)support+=value&1;
-            const wchar_t* text=id==Mara?L"마라: 한 사람의 이름을 종에 바치면 마을은 평온해졌지. 이번에는 네 이름이었다. 더는 숨기지 않겠네.":
-                id==Iven?L"이벤: 수호자는 전쟁의 영혼들과 함께 봉인됐어. 봉인을 풀거나, 의식을 끊거나… 모두가 대가를 나눌 수도 있어.":
-                id==Nia?L"니아: 오빠를 잊고 싶지 않아. 행복한 기억을 조금 잃더라도 모두가 함께 기억하면 안 될까?":
-                id==Orin?L"오린: 꽃의 생명력이 어디서 왔는지 이제 알겠구나. 내 기억도 나누겠네. 다음 희생자는 없어야 해.":
-                L"셀라: 지워진 이름들을 옷 안에 다시 수놓겠어. 한 사람에게 대가를 떠넘기지 말자.";
+            Remember(id==Mara?Memory::Mayor:id==Iven?Memory::Witnesses:id==Nia?Memory::PledgeNia:id==Orin?Memory::PledgeOrin:Memory::PledgeSella);
+            const wchar_t* text=id==Mara?L"마라: 굶주린 첫겨울에 어머니를 잃었네. 두려움으로 네 이름을 적었어. 내 몫은 어머니의 얼굴로 갚겠네.":
+                id==Iven?L"이벤: 원래 서약은 세 사람이 자기 기억을 나누는 것이었어. 내 몫은 스승과 처음 글을 읽던 날이네.":
+                id==Nia?L"니아: 내 몫은 오빠의 웃음소리야. 이름과 리본은 남아. 이번에는 내가 알고 선택할래.":
+                id==Orin?L"오린: 딸과 처음 달빛풀을 심은 봄의 향을 내놓겠네. 지식은 남지만 그 향은 다시 떠올릴 수 없겠지.":
+                L"셀라: 내 몫은 어머니의 첫 자장가야. 이름과 가사를 천에 남길게. 혼자 사라질 사람은 없어야 해.";
             message=std::wstring(text)+L"\n진실을 받아들인 주민 "+std::to_wstring(support)+L" / 5  ·  3명 이상이면 대가를 나눌 수 있습니다.";
-            if(phase==Council&&(testimonies&3)==3)Advance(Names,message+L"\n광장 남쪽 이름의 돌에서 엘리안의 세 음절을 순서대로 되찾으세요.",30,45);
+            if(phase==Council&&(testimonies&3)==3)Advance(Names,L"엘리안은 니아를 위해 자기 이름을 돌에 나누어 남겼다.\n광장 남쪽 이름의 돌을 엘 → 리 → 안 순서로 조사하세요.",30,45);
             else if(!fresh)message+=L"\n이 주민은 이미 뜻을 함께합니다.";
             if(id==Orin){panel=Panel::Herbalist;panelMessage=message;}
             return true;
         }
     }
     if(id==Orin){panel=Panel::Herbalist;panelMessage=SupplyReserve(false)>0?L"여행 준비 중에는 수련검 값 20 G를 남겨 주세요. 회복약 한 병은 8 G입니다.":L"직접 달인 회복약입니다. 한 병으로 체력 50을 회복합니다.";return true;}
-    if(phase==Finished){
-        const wchar_t* aftermath[]={L"종이 멎으니 계절의 바람이 불어오는군. 잊었던 사람들을 함께 기억하세.",L"올해도 평온하네. 자네는… 우리 마을에 처음 오는 여행자인가?",L"밤하늘의 빛들이 돌아갔어. 지워진 역사를 다시 적고 있네.",L"소중한 기억을 조금 잃었지만, 누구도 혼자 사라지지 않았네. 내일도 함께하세."};
-        message=aftermath[ending];return true;
-    }
     if(id==Iven&&phase>=Missing){message=phase<TempleSeal?L"이벤: 사라진 사람들의 이름은 숲의 세 기록에 남아 있어. 호수의 기억을 먼저 깨워야 읽을 수 있네.":L"이벤: 예배당의 꽃, 별, 종을 살펴봐. 꽃은 둘, 별은 하나, 종은 셋이야.";return true;}
-    if(id==Mara&&phase>=Missing){message=L"마라: 마을을 지키는 종이란다. 우리는 늘 이렇게 해 왔어.\n말이 끝나자 촌장은 예배당을 바라보았다.";return true;}
+    if(id==Mara&&phase>=Missing){message=L"마라: 작은 종은 매일 저녁, 큰 종은 첫서리 축제에 울리지.\n어째서 두 종을 다르게 부르는지 묻자 촌장이 명부를 덮었다.";return true;}
     return false;
 }
 void Campaign::Purchased(bool weapon){
@@ -94,8 +94,8 @@ bool Campaign::CanAffordSupply(bool buyingWeapon,int cost)const{return cost>=0&&
 void Campaign::Kill(int role){
     if(phase==Patrol&&role==0){patrolKills=std::min(4,patrolKills+1);if(patrolKills==4)message=L"숲길의 몬스터 네 마리를 물리쳤습니다. 경비병 렌에게 돌아가세요.";}
     if(phase==Echoes&&role==1){echoKills=std::min(3,echoKills+1);if(echoKills==3&&echoShards>=3)Advance(Patrol,L"기억 속 목소리: 엘리안… 호수…\n호숫길을 막은 일반 몬스터 4마리를 처치하고 렌에게 보고하세요.",24,30);}
-    if(phase==Watchers&&role>=2&&role<=5){unsigned bit=1u<<(role-2);if(!(defeatedBosses&bit)){defeatedBosses|=bit;++watcherKills;message=std::wstring(BossName(role))+L" 처치 · 네 숲의 봉인 "+std::to_wstring(watcherKills)+L" / 4";}
-        if(watcherKills==4)Advance(SealCraft,L"네 문지기의 봉인 흔적을 모았습니다.\n브람과 오린에게 기억의 등불 제작을 부탁하세요.",48,45);}
+    if(phase==Watchers&&role>=2&&role<=5){unsigned bit=1u<<(role-2);if(!(defeatedBosses&bit)){defeatedBosses|=bit;++watcherKills;Remember(Memory(int(Memory::Roots)+role-2));const wchar_t* echoes[]={L"처음의 꽃은 살아 있는 이들이 나눈 기억으로 피었다.",L"전쟁의 공포를 핑계로 여행자 한 사람을 골랐다.",L"수호자도 바뀐 서약에 묶여 스스로 떠날 수 없었다.",L"엘리안은 다음 희생자가 아닌, 끝낼 방법을 남겼다."};message=std::wstring(echoes[role-2])+L"\n새 기억: K로 읽기 · 네 숲의 봉인 "+std::to_wstring(watcherKills)+L" / 4";}
+        if(watcherKills==4)Advance(SealCraft,L"네 기억이 모였다. 원래 서약에는 희생자가 없었다.\n브람과 오린에게 기억의 등불 제작을 부탁하세요.",48,45);}
     if(phase==Guardian&&role==FinalRole){bossDefeated=true;Advance(Return,L"수호자의 쇠사슬이 느슨해지고 잊힌 목소리가 돌아왔습니다.\n니아에게 귀환을 알린 뒤 마을 중앙 기억의 분수로 돌아가세요.",40,70);}
 }
 void Campaign::Shard(){if(phase==Echoes){echoShards=std::min(3,echoShards+1);if(echoKills==3&&echoShards==3)Advance(Patrol,L"기억 속 목소리: 엘리안… 호수…\n호숫길을 막은 일반 몬스터 4마리를 처치하고 렌에게 보고하세요.",24,30);}}
@@ -108,10 +108,10 @@ bool Campaign::Active(size_t i)const{
 int Campaign::Nearby(ActorPoint p)const{int found=-1;float best=1.5f;for(size_t i=0;i<nodes.size();++i)if(Active(i)){float d=std::hypot(nodes[i].p.x-p.x,nodes[i].p.y-p.y);if(d<best){best=d;found=int(i);}}return found;}
 bool Campaign::Interact(ActorPoint p){
     int index=Nearby(p);if(index<0)return false;auto& n=nodes[index];
-    if(n.kind==Kind::Footprint){n.taken=true;message=L"발자국은 누군가를 끌고 간 흔적이 아니라, 스스로 걸어간 흔적입니다.";
+    if(n.kind==Kind::Footprint){n.taken=true;message=L"종의 잔향이 지난겨울의 발자국을 되살렸다. 누군가는 스스로 호수로 걸어갔다.";
         if(Count(Kind::Footprint)==3)Advance(Keepsake,L"발자국이 호숫길에서 끊겼습니다. 끝에 남은 푸른 리본을 찾아 니아에게 돌려주세요.",6,8);return true;}
     if(n.kind==Kind::Ribbon){n.taken=true;ribbonFound=true;message=L"엘리안의 푸른 리본을 찾았습니다. 니아에게 돌려주세요.";return true;}
-    if(n.kind==Kind::LakeMemory){n.taken=true;message=index==13?L"물속의 기억: ‘동생에게는 축제가 끝나면 돌아온다고 전해 줘.’":L"물속의 기억: ‘선택이라 부르면, 남은 이들이 덜 아파하겠지.’";
+    if(n.kind==Kind::LakeMemory){n.taken=true;Remember(Memory::LakeVoices);message=index==13?L"물속의 기억: ‘동생에게는 축제가 끝나면 돌아온다고 전해 줘.’":L"물속의 기억: ‘선택이라 부르면, 남은 이들이 덜 아파하겠지.’";
         if(Count(Kind::LakeMemory)==2)Advance(Records,message+L"\n숲의 명부·초상·편지에서 지워진 사람들의 진실을 조사하세요.",12,18);return true;}
     if(n.kind==Kind::OathLight||n.kind==Kind::NameStone){
         bool oath=n.kind==Kind::OathLight;int& step=oath?oathStep:nameStep;int first=oath?15:18;const int order[]={0,2,1};
@@ -119,20 +119,20 @@ bool Campaign::Interact(ActorPoint p){
             message=oath?L"등불이 꺼졌습니다. 오래된 서약: 꽃의 생명 → 별의 영혼 → 종의 기억.":L"이름이 흩어졌습니다. 니아가 부르던 이름은 ‘엘 · 리 · 안’입니다.";return true;}
         n.taken=true;++step;message=oath?L"등불에 서약의 빛이 이어집니다.":L"이름의 음절이 돌아오고 있습니다.";
         if(step==3){if(oath)Advance(Watchers,L"서약이 열렸습니다. 꽃·별·종을 지키던 네 숲의 문지기를 물리치세요.",18,24);
-            else Advance(Guardian,L"엘리안. 지워졌던 이름이 다시 이어졌습니다.\n숲 깊은 성역에서 마지막 수호자와 마주하세요.",16,24);}return true;
+            else {Remember(Memory::RestoredName);Advance(Guardian,L"엘리안. 니아의 기억에 오빠의 웃음소리가 잠깐 돌아왔다.\n죽은 이는 돌아오지 않아도 이름은 남길 수 있다. 성역으로 향하세요.",16,24);}}return true;
     }
     if(n.kind==Kind::Reed){n.taken=true;int count=0;for(auto& other:nodes)if(other.kind==Kind::Reed&&other.taken)++count;
         message=L"은빛 갈대 "+std::to_wstring(count)+L" / 3  ·  줄기 속에 누군가의 웃음소리가 맺혀 있다.";
         if(count==3)Advance(LakeSeal,L"갈대가 물결을 가리킵니다. 호수 남서쪽의 달 문양을 조사하세요.",16,25);
-    }else if(n.kind==Kind::Record){n.taken=true;int count=0;for(auto& other:nodes)if(other.kind==Kind::Record&&other.taken)++count;
-        const wchar_t* records[]={L"전쟁의 명부: 수호자는 전쟁이 끝난 날 봉인되었다. 그 뒤로 해마다 한 사람의 이름이 사라졌다.",L"지워진 초상: 니아와 엘리안. 그림 뒤에는 ‘꽃은 아직도 네 숨으로 핀다’라고 적혀 있다.",L"마지막 편지: 종은 죽음을 알리지 않는다. 남은 이들에게서 너를 지운다. 다음 여행자를 제물로 삼지 마라."};
+    }else if(n.kind==Kind::Record){n.taken=true;Remember(Memory(int(Memory::War)+index-4));int count=0;for(auto& other:nodes)if(other.kind==Kind::Record&&other.taken)++count;
+        const wchar_t* records[]={L"전쟁의 명부: 처음에는 세 사람이 기억을 나누었다. 서약이 바뀐 다음 장은 뜯겨 있다.",L"지워진 초상: 종은 그림을 지울 수 없어, 의식을 숨기던 이들이 얼굴을 긁어냈다. 니아와 엘리안의 이름만 남았다.",L"마지막 편지: 이름을 세 돌에 나누어 두었어. 리본의 순서대로 불러 줘. 다음 여행자에게 혼자 걷지 말라고 전해 줘."};
         message=std::wstring(records[index-4])+L"\n찾은 기록 "+std::to_wstring(count)+L" / 3";
         if(count==3)Advance(Oath,message+L"\n명부 곁 세 등불을 꽃 → 별 → 종 순서로 밝혀 잊힌 서약을 복원하세요.",24,35);
     }else if(n.kind==Kind::LakeRune){panel=Panel::LakePuzzle;panelMessage=L"갈대의 노래: 어린 달이 떠오르고, 둥근 달이 차오른 뒤, 반쪽 달이 물에 잠긴다.";}
     else if(n.kind==Kind::TempleRune){panel=Panel::TemplePuzzle;panelMessage=L"벽화의 수수께끼: 두 송이 꽃이 한 별을 받치고, 세 번의 종소리가 이름을 감춘다.";}
     else {if(phase==Return){if(!returnedToNia)message=L"먼저 니아에게 무사히 돌아왔음을 알려 주세요.";
             else Advance(Decision,L"기억의 분수에 이름들이 돌아왔습니다.\n다시 E를 눌러 마을의 미래를 선택하세요.",0,12);return true;}
-        panel=phase==Finished?Panel::Ending:Panel::EndingChoice;panelMessage=L"의식의 대가를 알게 된 지금, 어떤 미래를 택하겠습니까?";}
+        panel=phase==Finished?Panel::Ending:Panel::EndingChoice;if(phase==Finished)endingPage=0;panelMessage=L"의식의 대가를 알게 된 지금, 어떤 미래를 택하겠습니까?";}
     return true;
 }
 void Campaign::Rune(int symbol){
@@ -146,11 +146,11 @@ void Campaign::Turn(int row,int delta){if(panel==Panel::TemplePuzzle&&row>=0&&ro
 void Campaign::SubmitTemple(){
     if(panel!=Panel::TemplePuzzle||phase!=TempleSeal)return;
     if(wheels!=std::array<int,3>{{2,1,3}}){panelMessage=L"봉인이 움직이지 않습니다. 벽화의 꽃·별·종의 수를 다시 읽어 보세요.";return;}
-    panel=Panel::None;Advance(Council,L"기록 아래에는 당신의 이름이 새겨져 있습니다.\n꽃은 희생자의 생명, 밤하늘은 갇힌 영혼, 종은 기억을 지우는 신호였습니다.\n마라 촌장과 이벤에게 진실을 묻고 주민들의 뜻을 모으세요.",28,45);
+    panel=Panel::None;Remember(Memory::MarkedName);Advance(Council,L"명부 마지막 줄에는 당신의 이름이 있다. 연고 없는 여행자, 다음 축제의 희생자.\n아직 큰 종은 울리지 않았다. 마라와 이벤에게 진실을 물으세요.",28,45);
 }
 bool Campaign::Choose(int choice){
     if(panel!=Panel::EndingChoice||phase!=Decision||choice<0||choice>3||choice==3&&!CanShare())return false;
-    ending=choice;phase=Finished;panel=Panel::Ending;message=L"이야기를 마쳤습니다. 제단에서 결말을 다시 볼 수 있습니다.";return true;
+    ending=choice;phase=Finished;panel=Panel::Ending;endingPage=0;Remember(Memory::Aftermath);message=L"이야기를 마쳤습니다. 제단에서 결말을 다시 볼 수 있습니다.";return true;
 }
 std::wstring Campaign::Title()const{
     return phase==Finished?L"여정 완료":std::wstring(QuestTitle(QuestNumber()));
@@ -166,7 +166,7 @@ std::wstring Campaign::Description()const{
     switch(phase){
     case Arrival:case Herbs:case Bell:return L"꽃이 지지 않는 마을. 촌장은 저녁 종에 올릴 달빛풀을 부탁한다.";
     case Missing:return L"종이 울린 뒤, 니아는 빈 의자의 주인이 누구였는지 떠올리지 못한다.";
-    case Footprints:return L"누군가는 축제 전날 호수로 걸어갔다. 남겨진 발자국을 따라가 보자.";
+    case Footprints:return L"종의 잔향에 지난겨울 축제 전날의 발자국이 나타났다. 남겨진 발자국을 따라가 보자.";
     case Keepsake:return L"작은 리본의 매듭은 지워진 얼굴보다 오래 남아 있다. 약속의 주인을 찾아 주자.";
     case Outfit:return L"숲의 목소리를 쫓기 전에 검과 회복약이 필요하다. 상점에서 준비하자.";
     case Echoes:return L"숲의 잔향이 잊힌 이름을 되풀이한다. 기억 조각을 모으면 말을 이을 수 있다.";
@@ -245,14 +245,7 @@ std::wstring Campaign::Journal()const{
     return Chapter()+L"\n"+Description()+L"\n\n"+Objective()+L"\n\n"+Hint();
 }
 std::wstring Campaign::EndingTitle()const{const wchar_t* names[]={L"끊어진 종소리",L"아름다운 망각",L"별들이 돌아간 밤",L"함께 맞는 새벽"};return ending>=0&&ending<4?names[ending]:L"평화의 대가";}
-std::wstring Campaign::EndingText()const{
-    const wchar_t* text[]={
-        L"당신은 종의 심장을 부쉈다. 영원하던 꽃들이 처음으로 졌고, 마을은 겨울과 불안을 되찾았다.\n\n니아는 오빠의 이름을 다시 불렀다. 돌아오지 않는 사람을 애도할 수 있게 되었다.\n\n평화의 마법은 무너졌지만, 다음 희생자는 없었다.",
-        L"당신은 제단에 자신의 이름을 올렸다. 종이 울리자 여행자의 발자국과 이름이 기록에서 지워졌다.\n\n꽃은 다시 피었고 마을은 평온했다. 니아는 비어 있는 의자를 하나 더 닦았다. 왜인지는 알지 못했다.\n\n다음 해의 축제가 조용히 준비되고 있었다.",
-        L"당신은 수호자를 묶은 이름들을 풀어 주었다. 전쟁의 영혼들이 밤하늘에서 내려와, 잊힌 사람들의 얼굴을 잠시 비추었다.\n\n수호자는 숲 너머로 사라졌고 마법도 함께 떠났다. 주민들은 희생 위에 세운 역사를 처음부터 다시 적었다.\n\n마을은 더 이상 완벽하지 않았다. 그곳에는 진실이 남았다.",
-        L"주민들은 광장에 모여 지워진 이름을 하나씩 불렀다. 누구도 대신 바쳐지지 않았다.\n\n각자가 소중한 기억 한 조각을 내놓자, 수호자는 그 작은 대가들을 받아들였다. 꽃은 계절에 맞춰 피었고 밤하늘에는 평범한 별이 남았다.\n\n니아가 당신의 이름을 불렀다. 모두가 함께, 다음 새벽을 맞았다."
-    };return ending>=0&&ending<4?text[ending]:L"";
-}
+std::wstring Campaign::EndingText()const{std::wstring result;for(auto& page:EndingPages()){if(!result.empty())result+=L"\n\n";result+=page;}return result;}
 Target Campaign::Goal(ActorPoint player)const{
     bool mayorNeeded=phase==Arrival||(phase==Council&&!(testimonies&1));
     if(OpenWorld::InMayorHouse()&&!mayorNeeded)return {OpenWorld::MayorExit(),L"광장으로 나가기",36,true};

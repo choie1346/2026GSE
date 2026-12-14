@@ -52,6 +52,7 @@
     </ClCompile>
     <ClCompile Include="RendererBatch.cpp" />
     <ClCompile Include="Audio.cpp"><Filter>소스 파일</Filter></ClCompile>
+    <ClCompile Include="StoryNarrative.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Monitoring.cpp"><Filter>소스 파일</Filter></ClCompile>
     <ClCompile Include="Renderer.cpp">
       <Filter>소스 파일</Filter>

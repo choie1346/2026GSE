@@ -12,6 +12,7 @@
 #include <vector>
 #include "Renderer.h"
 #include "OpenWorld.h"
+#include "Story.h"
 #include "ShaderSources.generated.h"
 
 void Renderer::PushClipState() {
@@ -271,6 +272,7 @@ void Renderer::EndFrame(float timeSeconds)
 	glBindTexture(GL_TEXTURE_2D, m_SceneTexture);
 	glUniform1i(Uniform(m_PostProcessShader, "u_Scene"), 0);
 	glUniform1f(Uniform(m_PostProcessShader, "u_Time"), timeSeconds);
+    glUniform1i(Uniform(m_PostProcessShader,"u_Ending"),OpenWorld::InMayorHouse()?-1:Story::Get().World().mood);
     glUniform1i(Uniform(m_PostProcessShader,"u_Enabled"),m_Postprocess?1:0);
 	glUniform1i(Uniform(m_PostProcessShader,"u_Atmosphere"),m_Atmosphere&&!OpenWorld::InMayorHouse()?1:0);
 	glUniform2f(Uniform(m_PostProcessShader,"u_Camera"),m_CameraX,m_CameraY);

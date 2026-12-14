@@ -30,7 +30,7 @@ public:
     // Real 3D meshes composited in the world's existing painter order.
     void DrawCharacter(int kind,float x,float y,float scale=1.f,float yaw=0.f,float walk=0.f,float moving=0.f,float flash=0.f,bool studio=false,int variant=-1,int part=0);
     void DrawHouse(float x,float y,float scale=2.45f,int style=0,float yaw=-.78539816f);
-    void DrawEnvironment(int asset,float x,float y,float scale=1.f,float yaw=-.78539816f);
+    void DrawEnvironment(int asset,float x,float y,float scale=1.f,float yaw=-.78539816f,bool quiet=false);
     void DrawEnvironmentGround(int asset,float x,float y,float scale=1.f,float yaw=-.78539816f);
     void DrawVillager(int id,float x,float y,float scale,float yaw,float walk,float moving);
     void DrawCreature(int species,float x,float y,float scale,float yaw,float walk,float moving,float flash=0);
@@ -71,10 +71,10 @@ private:
     GLuint m_UiImages[UiImageCount]{};
     bool InitializeUiImages();
     struct CharacterMesh {
-        GLuint vao=0,vbo=0,ibo=0,paint=0,shadow[4]{};
-        int indices=0,groundIndices=0;
+        GLuint vao=0,vbo=0,ibo=0,paint=0,shadow[8]{};
+        int indices=0,groundIndices=0,quietIndices=0;
         float shoulder=1.36f,hip=.80f;
-        float shadowYaw[4]{1000.f,1000.f,1000.f,1000.f};
+        float shadowYaw[8]{1000.f,1000.f,1000.f,1000.f,1000.f,1000.f,1000.f,1000.f};
         float minX=0,minY=0,minZ=0,maxX=0,maxY=0,maxZ=0;
     };
     static constexpr int EnvironmentCount=48,NpcCount=19,CreatureCount=7;
