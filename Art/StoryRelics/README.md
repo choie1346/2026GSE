@@ -12,7 +12,6 @@
 ```powershell
 .\.venv-art\Scripts\python Art/StoryRelics/build_relics.py
 .\Build.ps1
-python verify_relic_assets.py
 ```
 
 기하 정보와 메시 구성은 `assets.json`에 기록합니다. 내보내기용 GLB·통계 파일은 다시 만들 수 있어 Git에서 제외합니다.

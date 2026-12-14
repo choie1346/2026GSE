@@ -18,7 +18,7 @@ Blender 파일은 필요한 텍스처를 내장합니다. 제작 도구는 저�
 
 ```powershell
 python -m venv .venv-art
-.\.venv-art\Scripts\python -m pip install -r requirements-art.txt
+.\.venv-art\Scripts\python -m pip install bpy==5.2.3 numpy==2.5.4 Pillow==11.3.0
 .\.venv-art\Scripts\python Art/MayorHouse/build_mayor_house.py
 .\.venv-art\Scripts\python Art/LivingWorld/build_npc_styles.py
 .\Build.ps1

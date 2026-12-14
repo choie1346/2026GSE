@@ -63,12 +63,11 @@ Windows에서 Visual Studio 2022의 **C++를 사용한 데스크톱 개발** 도
 
 ## 검사
 
-Python 검사에는 `python -m pip install -r requirements-dev.txt`로 Pillow를 설치합니다.
+게임 실행과 C++ 빌드에는 Python이 필요 없습니다. 로컬 모니터 검사는 Python 표준 라이브러리만 사용합니다.
 
 ```powershell
-python verify_living_assets.py
-python verify_relic_assets.py
-python verify_atmosphere.py current --scenes village start-screen title-help quest-log footprints oath names --frames 100 --selftest
+python -m unittest discover -s monitor -p test_monitor.py
+python monitor/test_game_connection.py --exe x64/Release/MoonlitOpenWorld.exe
 ```
 
-현재 에셋과 배포 파일 일치, NPC 얼굴·체형 보존, 촌장 집 출입·가구 충돌·대화 접근, 주민 이동, 길·주택 겹침, 12개 지형 시드, 20개 퀘스트·상점·전투·퍼즐·엔딩과 UI 입력을 검사합니다. 건물·바위·실내 벽에 막힌 상태의 카메라/배율 고정, 시작 화면의 입력 차단·세 해상도 버튼·클릭 후 공격 방지, 여정 기록 페이지도 검사합니다. 결과는 Git에서 제외한 `verification/`에 생성됩니다. [SceneGraph 구조](SimpleGame/SceneGraph.md).
+C++ 코드에 포함된 회귀 검사는 `SG_WORLD_SELFTEST=1`로 실행할 수 있습니다. 촌장 집 출입·가구 충돌·대화 접근, 주민 이동, 길·주택 겹침, 12개 지형 시드, 20개 퀘스트·상점·전투·퍼즐·엔딩·UI 입력과 소환수 정리를 검사합니다. [SceneGraph 구조](SimpleGame/SceneGraph.md).
